@@ -85,17 +85,68 @@
           <h3 class="h6 fw-semibold">{% translate "Les dates de début et de fin" %}</h3>
           <p>
             {% blocktranslate trimmed %}
-              La date de début des cours fixe le premier mois dû, la date de fin le dernier. Un mois
-              commencé est dû en entier, car l'application ne calcule pas de prorata.
+              La date de début des cours fixe le premier mois attendu, la date de fin le dernier.
             {% endblocktranslate %}
           </p>
           <div class="help-example">
             <div class="help-example__label">{% translate "Exemple" %}</div>
             <p class="mb-0">
               {% blocktranslate trimmed %}
-                Lina commence le 12 octobre 2026. Son premier mois dû est octobre, en entier. Elle
-                arrête le 20 mars 2027. Mars est son dernier mois dû, et rien n'est attendu à partir
-                d'avril.
+                Noé commence le 12 octobre 2026 et arrête le 20 mars 2027. L'application attend un
+                paiement pour chaque mois d'octobre à mars, et plus rien à partir d'avril.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Un premier mois incomplet, après un cours d'essai" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              L'application ne calcule pas de prorata. Pour un mois incomplet, elle inscrit d'abord le
+              prix complet de la formule. Vous le remplacez ensuite par le montant que vous facturez
+              réellement, avec le bouton « Montant » en face de ce mois, sur la fiche de l'élève.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p>
+              {% blocktranslate trimmed %}
+                Lina prend un cours d'essai payant le 1er octobre et le règle par TWINT. Elle décide de
+                continuer et vous renvoie le contrat signé, pour une formule à 280 CHF par mois. Vous
+                lui envoyez une facture pour le reste d'octobre, moins le cours d'essai déjà payé, soit
+                210 CHF.
+              {% endblocktranslate %}
+            </p>
+            <ol>
+              <li>
+                {% blocktranslate trimmed %}
+                  Saisissez le cours d'essai comme recette ponctuelle, avec le libellé « Cours
+                  d'essai » et le mode de paiement TWINT.
+                {% endblocktranslate %}
+              </li>
+              <li>
+                {% blocktranslate trimmed %}
+                  Une fois le contrat signé, créez la fiche de Lina avec sa date de début et sa
+                  formule. L'application attend 280 CHF pour octobre.
+                {% endblocktranslate %}
+              </li>
+              <li>
+                {% blocktranslate trimmed %}
+                  Sur sa fiche, cliquez sur « Montant » en face d'octobre et saisissez 210 CHF, le
+                  montant de votre facture.
+                {% endblocktranslate %}
+              </li>
+              <li>
+                {% blocktranslate trimmed %}
+                  Quand Lina paie, saisissez son paiement de 210 CHF. Octobre passe à « Payé », et
+                  novembre reste attendu à 280 CHF.
+                {% endblocktranslate %}
+              </li>
+            </ol>
+            <p class="small mb-0">
+              {% blocktranslate trimmed %}
+                <strong>Si vous oubliez l'étape 3.</strong> L'application attend toujours 280 CHF pour
+                octobre. Après le paiement de Lina, le mois reste donc « Partiellement payé », avec
+                70 CHF encore dus. Il suffit alors de cliquer sur « Montant » et de saisir 210 CHF pour
+                qu'octobre passe à « Payé ».
               {% endblocktranslate %}
             </p>
           </div>
