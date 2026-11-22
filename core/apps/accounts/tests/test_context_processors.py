@@ -12,6 +12,7 @@ pytestmark = pytest.mark.django_db
         ("reports:dashboard", "dashboard"),
         ("students:student_list", "students"),
         ("students:plan_list", "plans"),
+        ("students:payer_list", "payers"),
         ("accounting:expense_list", "expenses"),
         ("accounting:ledger_entry_list", "accounting"),
         ("accounts:settings", "settings"),

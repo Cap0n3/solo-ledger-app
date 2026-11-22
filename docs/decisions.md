@@ -251,3 +251,20 @@ un bouton recharge la page. Écarté : un assistant en deux pages.
 **Supprimer un paiement ou une pause passe par une page de confirmation.**
 Aucun JavaScript n'est requis et la page liste les mois concernés. Écartée : une fenêtre
 modale par ligne de tableau.
+
+## Après la tranche 2 (22 novembre 2026)
+
+**Le mot « payeur » est conservé, et l'interface explique quand il sert.**
+La liste des payeurs ne montre que les personnes qui règlent pour plusieurs élèves ou une
+formule famille, ce qui surprend puisque tous les élèves paient. Le sous-titre de la page le
+dit désormais, et le champ « Payeur » de la fiche élève précise de le laisser vide si l'élève
+paie ses propres cours. Écartés : renommer le concept en « foyer », « payeur commun » ou
+« payeur externe » (un mot de plus à apprendre, et « externe » est faux quand le payeur est
+lui-même élève), et créer un payeur pour chaque élève (une fiche en double pour la plupart
+des élèves, et les paiements de la tranche 2 à reprendre).
+
+**« Payeurs » a sa propre entrée dans le menu.**
+Entre « Élèves » et « Formules », avec sa section `payers` dans `nav_section`. Cette entrée
+remplace la décision du 1er novembre, qui rangeait la page sous « Élèves ». Écarté : le
+bouton « Payeurs » parmi les actions de la liste des élèves, un lien de navigation placé là
+où l'on attend des actions.

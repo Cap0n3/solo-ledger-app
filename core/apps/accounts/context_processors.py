@@ -25,7 +25,11 @@ def current_profession(request: HttpRequest) -> dict[str, Profession | None]:
 
 def _nav_section(*, app_name: str, url_name: str) -> str | None:
     if app_name == "students":
-        return "plans" if url_name.startswith("plan_") else "students"
+        if url_name.startswith("plan_"):
+            return "plans"
+        if url_name.startswith("payer_"):
+            return "payers"
+        return "students"
     if app_name == "accounting":
         return "expenses" if url_name.startswith("expense_") else "accounting"
     if app_name == "bank_imports":

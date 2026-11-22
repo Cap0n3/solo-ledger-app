@@ -460,7 +460,7 @@ def payer_list(request: ProfessionHttpRequest) -> HttpResponse:
         "page_title": _("Payeurs"),
         "page_subtitle": _(
             "Un payeur règle les cours de plusieurs élèves ou une formule famille. "
-            "Un élève qui paie ses propres cours n'a pas besoin de payeur."
+            "Un élève qui paie ses propres cours n'a pas besoin d'une fiche payeur."
         ),
         "items": selectors.payer_list_items(
             profession=request.profession, month=_current_month()

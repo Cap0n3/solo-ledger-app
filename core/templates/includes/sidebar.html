@@ -20,6 +20,8 @@
          href="{% url 'reports:dashboard' %}">{% translate "Tableau de bord" %}</a>
       <a class="nav-link{% if nav_section == 'students' %} active{% endif %}"
          href="{% url 'students:student_list' %}">{% translate "Élèves" %}</a>
+      <a class="nav-link{% if nav_section == 'payers' %} active{% endif %}"
+         href="{% url 'students:payer_list' %}">{% translate "Payeurs" %}</a>
       <a class="nav-link{% if nav_section == 'plans' %} active{% endif %}"
          href="{% url 'students:plan_list' %}">{% translate "Formules" %}</a>
       <a class="nav-link{% if nav_section == 'accounting' %} active{% endif %}"
