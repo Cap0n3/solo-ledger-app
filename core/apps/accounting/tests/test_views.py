@@ -6,7 +6,11 @@ from django.urls import reverse
 
 from core.apps.accounting.models import Payment, PaymentMethod
 from core.apps.accounting.selectors import expected_payment_list
-from core.apps.accounting.services import one_off_income_create, payment_create
+from core.apps.accounting.services import (
+    AllocationInput,
+    one_off_income_create,
+    payment_create,
+)
 from core.apps.accounts.tests.factories import LessonYearFactory, ProfessionFactory
 from core.apps.students.services import plan_assign
 from core.apps.students.tests.factories import (
@@ -52,6 +56,22 @@ def make_payment(student, received_on=datetime.date(2026, 8, 28)):
         method=PaymentMethod.BANK_TRANSFER,
         notes="",
         allocations=[],
+        student=student,
+    )
+
+
+def make_settling_payment(student, month, received_on):
+    """A payment of one month's price, allocated to the given lesson month."""
+    allocation = AllocationInput(
+        expected_payment=expected_for(student, month), amount=PRICE
+    )
+    return payment_create(
+        profession=student.profession,
+        received_on=received_on,
+        amount=PRICE,
+        method=PaymentMethod.BANK_TRANSFER,
+        notes="",
+        allocations=[allocation],
         student=student,
     )
 
@@ -321,7 +341,110 @@ def test_ledger_lists_income_of_the_fiscal_year_it_was_received(client):
     assert "[TEST] Cours à la carte" in response.content.decode()
 
 
+def test_ledger_month_filter_lists_the_income_received_that_month(client):
+    student = make_student()
+    make_payment(student, received_on=datetime.date(2026, 9, 28))
+    make_payment(student, received_on=datetime.date(2026, 10, 5))
+    make_payment(student, received_on=datetime.date(2027, 10, 5))
+    client.force_login(student.profession.user)
+
+    response = client.get(
+        reverse("accounting:ledger_entry_list"), {"year": "2026", "month": "10"}
+    )
+
+    entries = response.context["entries"]
+    assert [entry.entry_date for entry in entries] == [datetime.date(2026, 10, 5)]
+    assert response.context["selected_month"] == datetime.date(2026, 10, 1)
+    assert response.context["income_total"] == PRICE
+    assert response.context["fiscal_year_income_total"] == 2 * PRICE
+
+
+@pytest.mark.parametrize("month", ["0", "13", "mars", ""])
+def test_ledger_ignores_a_month_that_does_not_exist(client, month):
+    student = make_student()
+    make_payment(student, received_on=datetime.date(2026, 9, 28))
+    make_payment(student, received_on=datetime.date(2026, 10, 5))
+    client.force_login(student.profession.user)
+
+    response = client.get(
+        reverse("accounting:ledger_entry_list"), {"year": "2026", "month": month}
+    )
+
+    assert response.context["selected_month"] is None
+    assert len(response.context["entries"]) == 2
+    assert response.context["income_total"] == 2 * PRICE
+
+
+def test_ledger_settled_month_ignores_the_fiscal_year_and_the_month_received(client):
+    student = make_student()
+    make_settling_payment(student, SEPTEMBER, datetime.date(2026, 8, 28))
+    october_payment = make_settling_payment(
+        student, OCTOBER, datetime.date(2026, 9, 28)
+    )
+    # Received the same day but left unallocated: it settles no month.
+    make_payment(student, received_on=datetime.date(2026, 9, 28))
+    client.force_login(student.profession.user)
+
+    response = client.get(
+        reverse("accounting:ledger_entry_list"),
+        {"year": "2027", "month": "3", "settled": "2026-10"},
+    )
+
+    assert response.context["settled_month"] == OCTOBER
+    assert response.context["selected_month"] is None
+    entries = response.context["entries"]
+    assert [entry.payment for entry in entries] == [october_payment]
+    assert response.context["income_total"] == PRICE
+    assert "Total réglé pour octobre 2026" in response.content.decode()
+
+
+@pytest.mark.parametrize("settled", ["2026-13", "octobre", "2026-08", ""])
+def test_ledger_ignores_a_settled_month_outside_the_lesson_years(client, settled):
+    student = make_student()
+    make_payment(student, received_on=datetime.date(2026, 8, 28))
+    client.force_login(student.profession.user)
+
+    response = client.get(
+        reverse("accounting:ledger_entry_list"), {"year": "2026", "settled": settled}
+    )
+
+    assert response.context["settled_month"] is None
+    assert response.context["fiscal_year"] == 2026
+    assert response.context["income_total"] == PRICE
+
+
 # --- Data separation --------------------------------------------------------
+
+
+def test_ledger_settled_month_never_counts_another_professions_income(client):
+    own = make_student()
+    foreign = make_student()
+    make_settling_payment(own, SEPTEMBER, datetime.date(2026, 8, 28))
+    make_settling_payment(foreign, SEPTEMBER, datetime.date(2026, 8, 28))
+    client.force_login(own.profession.user)
+
+    response = client.get(
+        reverse("accounting:ledger_entry_list"), {"settled": "2026-09"}
+    )
+
+    assert len(response.context["entries"]) == 1
+    assert response.context["income_total"] == PRICE
+
+
+def test_ledger_month_filter_never_counts_another_professions_income(client):
+    own = make_student()
+    foreign = make_student()
+    make_payment(own, received_on=datetime.date(2026, 10, 5))
+    make_payment(foreign, received_on=datetime.date(2026, 10, 6))
+    client.force_login(own.profession.user)
+
+    response = client.get(
+        reverse("accounting:ledger_entry_list"), {"year": "2026", "month": "10"}
+    )
+
+    assert len(response.context["entries"]) == 1
+    assert response.context["income_total"] == PRICE
+    assert response.context["fiscal_year_income_total"] == PRICE
 
 
 def test_ledger_never_shows_another_professions_income(client):

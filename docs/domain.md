@@ -306,6 +306,17 @@ Il n'y a pas de table d'écritures. Une écriture (`LedgerEntry`) est une datacl
 que pour de l'argent réellement reçu ou payé, jamais pour un montant attendu.
 `income_for_fiscal_year` additionne les recettes par **date de réception**.
 
+La page Comptabilité propose deux filtres par mois, qui ne se combinent jamais :
+
+- **« Encaissé en »** (`received_month`, de 1 à 12, sur `ledger_entry_list` et
+  `income_for_fiscal_year`) restreint l'année fiscale au mois de réception. Un paiement reçu
+  le 28 octobre pour novembre est une recette d'octobre.
+- **« Mois réglé »** (`settled_month`, premier jour d'un mois de cours) relève de l'année de
+  cours. `ledger_entry_list_for_settled_month` liste les paiements attribués à ce mois, quelle
+  que soit leur date de réception, et `income_for_settled_month` en fait le total. Chaque
+  écriture ne porte que la part attribuée à ce mois ; une recette ponctuelle n'y figure
+  jamais. La vue ignore alors l'année fiscale.
+
 ## À venir
 
 Les dépenses, l'import bancaire et le rapprochement sont décrits dans

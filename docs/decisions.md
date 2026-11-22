@@ -288,3 +288,16 @@ donnée de l'utilisateur : la vue exige une connexion mais pas d'activité. Le t
 et chaque notion est suivie d'un exemple concret, aux noms et montants fictifs ; un test
 vérifie qu'il y a au moins autant d'exemples que de notions. Écartés : des fichiers Markdown
 (une dépendance pour les convertir) et un contenu modifiable en base (sans utilité ici).
+
+**Deux filtres par mois dans la comptabilité, nommés « Encaissé en » et « Mois réglé ».**
+« Encaissé en » restreint l'année fiscale au mois de réception ; le total de l'année reste
+affiché à côté. « Mois réglé » liste les paiements attribués à un mois de cours, quelle que
+soit leur date de réception, chacun pour sa seule part de ce mois. Ce sont deux listes
+déroulantes. Écartés : les noms « Reçu en » / « Pour les cours de » et « Mois de réception »
+/ « Mois de cours », et une rangée de douze boutons, essayée puis jugée trop chargée.
+
+**« Mois réglé » ignore l'année fiscale.**
+Choisir un mois réglé met de côté l'année fiscale et « Encaissé en », qui affichent alors
+« Toutes » et « Tous les mois » ; changer l'un des deux quitte cette vue. Écarté : combiner
+les filtres, car un paiement reçu le 28 décembre pour janvier ne se trouverait que sous
+l'année fiscale précédente, alors que le but est de voir tout ce qui règle un mois.

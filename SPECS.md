@@ -226,7 +226,7 @@ L'application pourrait comporter les sections suivantes :
 - **Élèves** : liste des élèves, accès à leur fiche et fonctions d'import et d'export CSV.
 - **Payeurs** : liste des payeurs, c'est-à-dire des personnes qui règlent les cours de plusieurs élèves ou une formule famille.
 - **Formules** : gestion des formules de cours et de leurs tarifs.
-- **Comptabilité** : consultation et modification des écritures comptables, c'est-à-dire des recettes reçues et des dépenses payées, jamais des montants attendus.
+- **Comptabilité** : consultation et modification des écritures comptables, c'est-à-dire des recettes reçues et des dépenses payées, jamais des montants attendus. La liste se filtre par année fiscale, puis par mois d'encaissement (« Encaissé en »). Un second filtre, « Mois réglé », affiche tous les paiements attribués à un mois de cours, quelle que soit leur date de réception ; il ignore l'année fiscale, et un paiement qui règle plusieurs mois n'y compte que pour sa part du mois choisi.
 - **Dépenses** : saisie et consultation des dépenses, avec leur label, par exemple « Informatique » ou « Publicité ».
 - **Import bancaire** : import des relevés CSV et vérification des transactions.
 - **Statistiques** : consultation de statistiques utiles au suivi de notre activité indépendante.

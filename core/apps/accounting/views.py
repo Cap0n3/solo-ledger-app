@@ -50,9 +50,52 @@ def _fiscal_year_selected(*, value: str | None, years: list[int], today: date) -
     return today.year
 
 
+def _received_month_selected(*, value: str | None) -> int | None:
+    """The month number asked for, or None for the whole year."""
+    if value is not None and value.isdigit() and 1 <= int(value) <= 12:
+        return int(value)
+    return None
+
+
+def _settled_month_selected(
+    *, value: str | None, groups: list[selectors.SettledMonthGroup]
+) -> date | None:
+    """The lesson month asked for (`YYYY-MM`), if the filter offers it."""
+    if value is None:
+        return None
+    for group in groups:
+        for month in group.months:
+            if month.strftime("%Y-%m") == value:
+                return month
+    return None
+
+
+def _ledger_for_settled_month(
+    request: ProfessionHttpRequest,
+    *,
+    settled_month: date,
+    context: dict[str, object],
+) -> HttpResponse:
+    """Payments settling one lesson month: the fiscal filters are set aside."""
+    context["settled_month"] = settled_month
+    context["entries"] = selectors.ledger_entry_list_for_settled_month(
+        profession=request.profession, settled_month=settled_month
+    )
+    context["income_total"] = selectors.income_for_settled_month(
+        profession=request.profession, settled_month=settled_month
+    )
+    return render(request, "accounting/ledger_entry_list.html", context)
+
+
 @profession_required
 def ledger_entry_list(request: ProfessionHttpRequest) -> HttpResponse:
-    """Income actually received during a fiscal (calendar) year."""
+    """Income actually received during a fiscal (calendar) year.
+
+    Two month filters exist and are never combined. « Encaissé en » narrows the
+    fiscal year to the month the money was received. « Mois réglé » is a
+    lesson-year view: every payment allocated to that lesson month, whenever it
+    was received, so the fiscal year no longer applies.
+    """
     today = timezone.localdate()
     fiscal_years = selectors.fiscal_year_list(
         profession=request.profession, today=today
@@ -60,18 +103,44 @@ def ledger_entry_list(request: ProfessionHttpRequest) -> HttpResponse:
     fiscal_year = _fiscal_year_selected(
         value=request.GET.get("year"), years=fiscal_years, today=today
     )
-    context = {
+    months: list[date] = []
+    for month_number in range(1, 13):
+        months.append(date(fiscal_year, month_number, 1))
+    settled_month_groups = selectors.settled_month_groups(profession=request.profession)
+    context: dict[str, object] = {
         "page_title": _("Comptabilité"),
         "page_subtitle": _("Recettes reçues, par année fiscale"),
         "fiscal_years": fiscal_years,
         "fiscal_year": fiscal_year,
-        "entries": selectors.ledger_entry_list(
-            profession=request.profession, fiscal_year=fiscal_year
-        ),
-        "income_total": selectors.income_for_fiscal_year(
-            profession=request.profession, fiscal_year=fiscal_year
-        ),
+        "months": months,
+        "settled_month_groups": settled_month_groups,
+        "settled_month": None,
+        "selected_month": None,
     }
+    settled_month = _settled_month_selected(
+        value=request.GET.get("settled"), groups=settled_month_groups
+    )
+    if settled_month is not None:
+        return _ledger_for_settled_month(
+            request, settled_month=settled_month, context=context
+        )
+
+    received_month = _received_month_selected(value=request.GET.get("month"))
+    if received_month is not None:
+        context["selected_month"] = date(fiscal_year, received_month, 1)
+    context["entries"] = selectors.ledger_entry_list(
+        profession=request.profession,
+        fiscal_year=fiscal_year,
+        received_month=received_month,
+    )
+    context["income_total"] = selectors.income_for_fiscal_year(
+        profession=request.profession,
+        fiscal_year=fiscal_year,
+        received_month=received_month,
+    )
+    context["fiscal_year_income_total"] = selectors.income_for_fiscal_year(
+        profession=request.profession, fiscal_year=fiscal_year
+    )
     return render(request, "accounting/ledger_entry_list.html", context)
 
 

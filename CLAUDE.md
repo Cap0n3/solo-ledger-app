@@ -157,6 +157,8 @@ Always use these names. Do not invent synonyms.
 | avatar                       | `avatar` (`User.avatar`, image chosen in settings) |
 | activité courante            | `current profession` (`profession_current` selector) |
 | aide                         | `help` (single help page, `accounts:help`) |
+| encaissé en                  | `received_month` (calendar month a payment was received, fiscal logic) |
+| mois réglé                   | `settled_month` (lesson month a payment is allocated to, lesson-year logic) |
 
 When a new domain concept appears, add it to this table before using it.
 

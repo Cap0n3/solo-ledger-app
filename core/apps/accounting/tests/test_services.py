@@ -546,6 +546,90 @@ def test_payment_received_on_28_december_pays_january_but_is_2026_income():
     )
 
 
+def test_ledger_month_filter_follows_the_date_received_not_the_month_paid():
+    """A payment received in September for October is September income."""
+    from core.apps.accounting.selectors import (
+        income_for_fiscal_year,
+        ledger_entry_list,
+    )
+
+    student = make_student()
+    pay(student, amount=PRICE, received_on=datetime.date(2026, 8, 28))
+    october_payment = pay(student, amount=PRICE, received_on=datetime.date(2026, 9, 28))
+    profession = student.profession
+
+    assert october_payment.allocations.get().expected_payment.month == OCTOBER
+    received_in_september = ledger_entry_list(
+        profession=profession, fiscal_year=2026, received_month=9
+    )
+    received_in_october = ledger_entry_list(
+        profession=profession, fiscal_year=2026, received_month=10
+    )
+    assert [entry.payment for entry in received_in_september] == [october_payment]
+    assert received_in_october == []
+    september_income = income_for_fiscal_year(
+        profession=profession, fiscal_year=2026, received_month=9
+    )
+    assert september_income == PRICE
+
+
+def test_settled_month_counts_each_payment_for_its_share_of_that_month():
+    """« Mois réglé »: what was paid for a lesson month, whenever it was received."""
+    from core.apps.accounting.selectors import (
+        income_for_settled_month,
+        ledger_entry_list_for_settled_month,
+    )
+
+    student = make_student()
+    profession = student.profession
+    double_payment = pay(
+        student, amount=2 * PRICE, received_on=datetime.date(2026, 8, 28)
+    )
+    one_off_income_create(
+        profession=profession,
+        received_on=datetime.date(2026, 10, 3),
+        amount=Decimal("90.00"),
+        method=PaymentMethod.CASH,
+        label="[TEST] Cours à la carte",
+        notes="",
+        student=student,
+    )
+
+    entries = ledger_entry_list_for_settled_month(
+        profession=profession, settled_month=OCTOBER
+    )
+
+    assert [entry.payment for entry in entries] == [double_payment]
+    assert entries[0].amount == PRICE
+    assert entries[0].entry_date == datetime.date(2026, 8, 28)
+    october_total = income_for_settled_month(
+        profession=profession, settled_month=OCTOBER
+    )
+    assert october_total == PRICE
+
+
+def test_settled_month_includes_a_payment_received_in_another_fiscal_year():
+    from core.apps.accounting.selectors import ledger_entry_list_for_settled_month
+
+    student = make_student()
+    for day in (
+        datetime.date(2026, 8, 28),
+        datetime.date(2026, 9, 28),
+        datetime.date(2026, 10, 28),
+        datetime.date(2026, 11, 28),
+    ):
+        pay(student, amount=PRICE, received_on=day)
+    january_payment = pay(
+        student, amount=PRICE, received_on=datetime.date(2026, 12, 28)
+    )
+
+    entries = ledger_entry_list_for_settled_month(
+        profession=student.profession, settled_month=JANUARY
+    )
+
+    assert [entry.payment for entry in entries] == [january_payment]
+
+
 def test_august_payment_goes_to_the_new_year_and_never_settles_arrears():
     """SPECS « Cas non évidents »: arrears are settled by hand only."""
     profession = ProfessionFactory.create()

@@ -636,6 +636,32 @@
               {% endblocktranslate %}
             </p>
           </div>
+          <h3 class="h6 fw-semibold">{% translate "Afficher un seul mois" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Deux listes permettent de n'afficher qu'un mois, et elles ne répondent pas à la même
+              question. « Encaissé en » montre l'argent arrivé sur votre compte pendant un mois de
+              l'année fiscale choisie. « Mois réglé » montre tout ce qui a été payé pour les cours
+              d'un mois, quelle que soit la date du versement. L'année fiscale ne compte alors plus.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p>
+              {% blocktranslate trimmed %}
+                Julien paie novembre en avance, le 28 octobre. Son paiement s'affiche avec « Encaissé
+                en octobre », parce que l'argent est arrivé en octobre. Il s'affiche aussi avec « Mois
+                réglé novembre 2026 », parce qu'il paie les cours de novembre.
+              {% endblocktranslate %}
+            </p>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Lina verse 560 CHF pour octobre et novembre. Avec « Mois réglé », ce versement compte
+                pour 280 CHF en octobre et pour 280 CHF en novembre. Une recette ponctuelle, comme un
+                bon cadeau, ne règle aucun mois et n'apparaît donc sous aucun mois réglé.
+              {% endblocktranslate %}
+            </p>
+          </div>
           <h3 class="h6 fw-semibold">{% translate "Corriger une erreur de saisie" %}</h3>
           <p>
             {% blocktranslate trimmed %}

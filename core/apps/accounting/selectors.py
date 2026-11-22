@@ -19,7 +19,7 @@ from core.apps.students.selectors import (
     plan_assignment_list,
     student_pause_list,
 )
-from core.utils.months import month_start
+from core.utils.months import month_range, month_start
 
 from .models import ExpectedPayment, Payment, PaymentAllocation
 
@@ -557,9 +557,17 @@ class LedgerEntry:
     payment: Payment
 
 
-def ledger_entry_list(*, profession: Profession, fiscal_year: int) -> list[LedgerEntry]:
-    """Income of the fiscal (calendar) year, by date received, newest first."""
+def ledger_entry_list(
+    *, profession: Profession, fiscal_year: int, received_month: int | None = None
+) -> list[LedgerEntry]:
+    """Income of the fiscal (calendar) year, by date received, newest first.
+
+    `received_month` (1 to 12) narrows the list to one month of that year. It is
+    the month the money was received, never the lesson month it pays for.
+    """
     payments = payment_list(profession=profession).filter(received_on__year=fiscal_year)
+    if received_month is not None:
+        payments = payments.filter(received_on__month=received_month)
     entries: list[LedgerEntry] = []
     for payment in payments:
         entries.append(
@@ -570,14 +578,80 @@ def ledger_entry_list(*, profession: Profession, fiscal_year: int) -> list[Ledge
     return entries
 
 
-def income_for_fiscal_year(*, profession: Profession, fiscal_year: int) -> Decimal:
+def income_for_fiscal_year(
+    *, profession: Profession, fiscal_year: int, received_month: int | None = None
+) -> Decimal:
     """Total income received during the fiscal (calendar) year.
 
     Business rule: income belongs to the fiscal year of the date it was
-    received, whatever lesson month it pays for.
+    received, whatever lesson month it pays for. `received_month` (1 to 12)
+    narrows the total to the income received during that month of the year.
     """
-    total = Payment.objects.filter(
+    payments = Payment.objects.filter(
         profession=profession, received_on__year=fiscal_year
+    )
+    if received_month is not None:
+        payments = payments.filter(received_on__month=received_month)
+    total = payments.aggregate(total=Sum("amount"))["total"]
+    if total is None:
+        return ZERO
+    return Decimal(total)
+
+
+@dataclass(frozen=True)
+class SettledMonthGroup:
+    """The lesson months of one lesson year, offered by the settled-month filter."""
+
+    lesson_year_name: str
+    months: list[date]
+
+
+def settled_month_groups(*, profession: Profession) -> list[SettledMonthGroup]:
+    """Lesson months a payment can settle, grouped by lesson year, newest year first."""
+    groups: list[SettledMonthGroup] = []
+    for lesson_year in lesson_year_list(profession=profession):
+        months = month_range(lesson_year.first_month, lesson_year.last_month)
+        group = SettledMonthGroup(lesson_year_name=lesson_year.name, months=months)
+        groups.append(group)
+    return groups
+
+
+def ledger_entry_list_for_settled_month(
+    *, profession: Profession, settled_month: date
+) -> list[LedgerEntry]:
+    """Payments that settle a lesson month, whenever they were received.
+
+    This is a lesson-year view, not a fiscal one: the date received is ignored.
+    Each entry carries only the part of the payment allocated to that month, so
+    a payment covering two months counts for its share in each. One-off income
+    settles no month and never appears here.
+    """
+    payments = (
+        payment_list(profession=profession)
+        .filter(allocations__expected_payment__month=settled_month)
+        .distinct()
+    )
+    entries: list[LedgerEntry] = []
+    for payment in payments:
+        settled_amount = ZERO
+        for allocation in payment.allocations.all():
+            if allocation.expected_payment.month == settled_month:
+                settled_amount += allocation.amount
+        entries.append(
+            LedgerEntry(
+                entry_date=payment.received_on, amount=settled_amount, payment=payment
+            )
+        )
+    return entries
+
+
+def income_for_settled_month(*, profession: Profession, settled_month: date) -> Decimal:
+    """Total allocated to a lesson month, whenever the money was received.
+
+    Not a fiscal figure: use `income_for_fiscal_year` for income by date received.
+    """
+    total = PaymentAllocation.objects.filter(
+        payment__profession=profession, expected_payment__month=settled_month
     ).aggregate(total=Sum("amount"))["total"]
     if total is None:
         return ZERO
