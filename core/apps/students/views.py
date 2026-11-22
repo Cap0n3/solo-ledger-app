@@ -458,7 +458,10 @@ def student_plan_remove_latest(
 def payer_list(request: ProfessionHttpRequest) -> HttpResponse:
     context = {
         "page_title": _("Payeurs"),
-        "page_subtitle": _("Personnes qui règlent les cours d'un ou plusieurs élèves"),
+        "page_subtitle": _(
+            "Un payeur règle les cours de plusieurs élèves ou une formule famille. "
+            "Un élève qui paie ses propres cours n'a pas besoin de payeur."
+        ),
         "items": selectors.payer_list_items(
             profession=request.profession, month=_current_month()
         ),

@@ -157,6 +157,7 @@ class StudentForm(forms.Form):
         label=_("Payeur"),
         required=False,
         empty_label=_("Aucun"),
+        help_text=_("Laisser vide si l'élève paie ses propres cours."),
         widget=forms.Select(attrs={"class": "form-select"}),
     )
     payment_reference_name = forms.CharField(
