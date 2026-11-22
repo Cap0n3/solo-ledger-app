@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import models
-from django.db.models import QuerySet, Sum
+from django.db.models import Count, Q, QuerySet, Sum
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 
@@ -21,7 +21,13 @@ from core.apps.students.selectors import (
 )
 from core.utils.months import month_range, month_start
 
-from .models import ExpectedPayment, Payment, PaymentAllocation
+from .models import (
+    ExpectedPayment,
+    Expense,
+    ExpenseCategory,
+    Payment,
+    PaymentAllocation,
+)
 
 ZERO = Decimal("0.00")
 
@@ -544,37 +550,217 @@ def payment_allocation_propose(
 # --- Ledger and fiscal year -------------------------------------------------
 
 
+# --- Expense categories -----------------------------------------------------
+
+
+def expense_category_list(*, profession: Profession) -> QuerySet[ExpenseCategory]:
+    return ExpenseCategory.objects.filter(profession=profession)
+
+
+def expense_category_get(
+    *, profession: Profession, category_id: int
+) -> ExpenseCategory:
+    return get_object_or_404(
+        expense_category_list(profession=profession), pk=category_id
+    )
+
+
+def expense_category_choice_list(
+    *, profession: Profession, include: ExpenseCategory | None = None
+) -> QuerySet[ExpenseCategory]:
+    """Labels the expense form offers: the ones not archived, plus the label an
+    expense being edited already carries, archived or not."""
+    categories = expense_category_list(profession=profession)
+    if include is None:
+        return categories.filter(is_archived=False)
+    return categories.filter(Q(is_archived=False) | Q(pk=include.pk))
+
+
+@dataclass(frozen=True)
+class ExpenseCategoryListItem:
+    category: ExpenseCategory
+    expense_count: int
+
+
+def expense_category_list_items(
+    *, profession: Profession
+) -> list[ExpenseCategoryListItem]:
+    """Rows of the label list with how many expenses carry each label."""
+    count_rows = (
+        Expense.objects.filter(profession=profession)
+        .values("category_id")
+        .annotate(total=Count("pk"))
+    )
+    counts: dict[int, int] = {}
+    for row in count_rows:
+        counts[row["category_id"]] = row["total"]
+    items: list[ExpenseCategoryListItem] = []
+    for category in expense_category_list(profession=profession):
+        items.append(
+            ExpenseCategoryListItem(
+                category=category, expense_count=counts.get(category.pk, 0)
+            )
+        )
+    return items
+
+
+# --- Expenses ---------------------------------------------------------------
+
+
+def expense_list(
+    *,
+    profession: Profession,
+    fiscal_year: int | None = None,
+    category: ExpenseCategory | None = None,
+) -> QuerySet[Expense]:
+    """Expenses of a profession, newest first, optionally those of one fiscal
+    year (by the day they were paid) and of one label."""
+    expenses = Expense.objects.filter(profession=profession).select_related("category")
+    if fiscal_year is not None:
+        expenses = expenses.filter(paid_on__year=fiscal_year)
+    if category is not None:
+        expenses = expenses.filter(category=category)
+    return expenses
+
+
+def expense_get(*, profession: Profession, expense_id: int) -> Expense:
+    return get_object_or_404(expense_list(profession=profession), pk=expense_id)
+
+
+def expense_total_for_fiscal_year(
+    *, profession: Profession, fiscal_year: int, paid_month: int | None = None
+) -> Decimal:
+    """Total paid out during the fiscal (calendar) year.
+
+    Business rule: an expense belongs to the fiscal year of the day it was
+    paid. `paid_month` (1 to 12) narrows the total to one month of that year.
+    """
+    expenses = Expense.objects.filter(profession=profession, paid_on__year=fiscal_year)
+    if paid_month is not None:
+        expenses = expenses.filter(paid_on__month=paid_month)
+    total = expenses.aggregate(total=Sum("amount"))["total"]
+    if total is None:
+        return ZERO
+    return Decimal(total)
+
+
+@dataclass(frozen=True)
+class ExpenseCategoryTotal:
+    """What one label cost over a fiscal year."""
+
+    category: ExpenseCategory
+    total: Decimal
+    expense_count: int
+
+
+def expense_totals_by_category(
+    *, profession: Profession, fiscal_year: int
+) -> list[ExpenseCategoryTotal]:
+    """Expenses of the fiscal year added up per label, in label order.
+
+    Labels without any expense that year are left out. The income statement
+    will show the same breakdown.
+    """
+    rows = (
+        Expense.objects.filter(profession=profession, paid_on__year=fiscal_year)
+        .values("category_id")
+        .annotate(total=Sum("amount"), expense_count=Count("pk"))
+    )
+    totals_by_category_id: dict[int, Decimal] = {}
+    counts_by_category_id: dict[int, int] = {}
+    for row in rows:
+        totals_by_category_id[row["category_id"]] = Decimal(row["total"])
+        counts_by_category_id[row["category_id"]] = int(row["expense_count"])
+    totals: list[ExpenseCategoryTotal] = []
+    for category in expense_category_list(profession=profession):
+        if category.pk not in totals_by_category_id:
+            continue
+        totals.append(
+            ExpenseCategoryTotal(
+                category=category,
+                total=totals_by_category_id[category.pk],
+                expense_count=counts_by_category_id[category.pk],
+            )
+        )
+    return totals
+
+
+# --- Ledger -----------------------------------------------------------------
+
+
+class LedgerEntryKind(models.TextChoices):
+    INCOME = "income", _("Recette")
+    EXPENSE = "expense", _("Dépense")
+
+
 @dataclass(frozen=True)
 class LedgerEntry:
-    """A line of the ledger (« écriture comptable »): money actually received.
+    """A line of the ledger (« écriture comptable »): money actually received
+    or paid out, never an expected amount.
 
-    There is no ledger table: entries are read from payments (and from
-    expenses once they exist), so amounts are never duplicated.
+    There is no ledger table: entries are read from payments and expenses, so
+    amounts are never duplicated. `amount` is always positive; `kind` says
+    which way the money went, and exactly one of `payment` and `expense` is set.
     """
 
+    kind: LedgerEntryKind
     entry_date: date
     amount: Decimal
-    payment: Payment
+    payment: Payment | None = None
+    expense: Expense | None = None
+
+    @property
+    def is_expense(self) -> bool:
+        return self.kind == LedgerEntryKind.EXPENSE
+
+
+def _income_entry(*, payment: Payment, amount: Decimal) -> LedgerEntry:
+    return LedgerEntry(
+        kind=LedgerEntryKind.INCOME,
+        entry_date=payment.received_on,
+        amount=amount,
+        payment=payment,
+    )
 
 
 def ledger_entry_list(
-    *, profession: Profession, fiscal_year: int, received_month: int | None = None
+    *,
+    profession: Profession,
+    fiscal_year: int,
+    month: int | None = None,
+    kind: LedgerEntryKind | None = None,
 ) -> list[LedgerEntry]:
-    """Income of the fiscal (calendar) year, by date received, newest first.
+    """Income and expenses of the fiscal (calendar) year, newest first.
 
-    `received_month` (1 to 12) narrows the list to one month of that year. It is
-    the month the money was received, never the lesson month it pays for.
+    Income is dated by the day it was received, expenses by the day they were
+    paid. `month` (1 to 12) narrows the list to one calendar month of that
+    year; it is never the lesson month a payment settles. `kind` keeps only
+    the income or only the expenses.
     """
-    payments = payment_list(profession=profession).filter(received_on__year=fiscal_year)
-    if received_month is not None:
-        payments = payments.filter(received_on__month=received_month)
     entries: list[LedgerEntry] = []
-    for payment in payments:
-        entries.append(
-            LedgerEntry(
-                entry_date=payment.received_on, amount=payment.amount, payment=payment
-            )
+    if kind != LedgerEntryKind.EXPENSE:
+        payments = payment_list(profession=profession).filter(
+            received_on__year=fiscal_year
         )
+        if month is not None:
+            payments = payments.filter(received_on__month=month)
+        for payment in payments:
+            entries.append(_income_entry(payment=payment, amount=payment.amount))
+    if kind != LedgerEntryKind.INCOME:
+        expenses = expense_list(profession=profession, fiscal_year=fiscal_year)
+        if month is not None:
+            expenses = expenses.filter(paid_on__month=month)
+        for expense in expenses:
+            entries.append(
+                LedgerEntry(
+                    kind=LedgerEntryKind.EXPENSE,
+                    entry_date=expense.paid_on,
+                    amount=expense.amount,
+                    expense=expense,
+                )
+            )
+    # Both querysets come newest first; the stable sort keeps that order within a day.
+    entries.sort(key=lambda entry: entry.entry_date, reverse=True)
     return entries
 
 
@@ -637,11 +823,7 @@ def ledger_entry_list_for_settled_month(
         for allocation in payment.allocations.all():
             if allocation.expected_payment.month == settled_month:
                 settled_amount += allocation.amount
-        entries.append(
-            LedgerEntry(
-                entry_date=payment.received_on, amount=settled_amount, payment=payment
-            )
-        )
+        entries.append(_income_entry(payment=payment, amount=settled_amount))
     return entries
 
 
@@ -658,11 +840,45 @@ def income_for_settled_month(*, profession: Profession, settled_month: date) -> 
     return Decimal(total)
 
 
+@dataclass(frozen=True)
+class FiscalTotals:
+    """Income received and expenses paid over a fiscal period, and the balance."""
+
+    income: Decimal
+    expenses: Decimal
+
+    @property
+    def balance(self) -> Decimal:
+        return self.income - self.expenses
+
+
+def fiscal_totals(
+    *, profession: Profession, fiscal_year: int, month: int | None = None
+) -> FiscalTotals:
+    """Income and expenses of the fiscal (calendar) year, or of one calendar
+    month of it: income by the day received, expenses by the day paid."""
+    return FiscalTotals(
+        income=income_for_fiscal_year(
+            profession=profession, fiscal_year=fiscal_year, received_month=month
+        ),
+        expenses=expense_total_for_fiscal_year(
+            profession=profession, fiscal_year=fiscal_year, paid_month=month
+        ),
+    )
+
+
 def fiscal_year_list(*, profession: Profession, today: date) -> list[int]:
-    """Fiscal years to offer in the period selector, newest first."""
+    """Fiscal years to offer in the period selector, newest first.
+
+    The current year, plus every year with income received or expenses paid.
+    """
     years = {today.year}
     for received_on in Payment.objects.filter(profession=profession).dates(
         "received_on", "year"
     ):
         years.add(received_on.year)
+    for paid_on in Expense.objects.filter(profession=profession).dates(
+        "paid_on", "year"
+    ):
+        years.add(paid_on.year)
     return sorted(years, reverse=True)

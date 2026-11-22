@@ -37,4 +37,38 @@ urlpatterns = [
         name="expected_payment_amount_update",
     ),
     path("expenses/", views.expense_list, name="expense_list"),
+    path("expenses/new/", views.expense_create, name="expense_create"),
+    path(
+        "expenses/<int:expense_id>/edit/", views.expense_update, name="expense_update"
+    ),
+    path(
+        "expenses/<int:expense_id>/delete/",
+        views.expense_delete,
+        name="expense_delete",
+    ),
+    path(
+        "expenses/categories/",
+        views.expense_category_list,
+        name="expense_category_list",
+    ),
+    path(
+        "expenses/categories/new/",
+        views.expense_category_create,
+        name="expense_category_create",
+    ),
+    path(
+        "expenses/categories/<int:category_id>/edit/",
+        views.expense_category_update,
+        name="expense_category_update",
+    ),
+    path(
+        "expenses/categories/<int:category_id>/archive/",
+        views.expense_category_archive_toggle,
+        name="expense_category_archive_toggle",
+    ),
+    path(
+        "expenses/categories/<int:category_id>/delete/",
+        views.expense_category_delete,
+        name="expense_category_delete",
+    ),
 ]

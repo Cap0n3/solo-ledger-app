@@ -4,11 +4,18 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import ValidationError
 
-from core.apps.accounting.models import ExpectedPayment, Payment, PaymentMethod
+from core.apps.accounting.models import (
+    ExpectedPayment,
+    Expense,
+    ExpenseCategory,
+    Payment,
+    PaymentMethod,
+)
 from core.apps.accounting.selectors import (
     MonthStatus,
     expected_payment_list,
     expected_payments_for_lesson_year,
+    expense_total_for_fiscal_year,
     month_line_build,
     payment_allocation_propose,
     unallocated_credit_list,
@@ -19,6 +26,13 @@ from core.apps.accounting.services import (
     expected_payment_cancel,
     expected_payment_restore,
     expected_payments_sync,
+    expense_category_archive,
+    expense_category_create,
+    expense_category_delete,
+    expense_category_update,
+    expense_create,
+    expense_delete,
+    expense_update,
     one_off_income_create,
     payment_create,
     payment_delete,
@@ -40,6 +54,8 @@ from core.apps.students.tests.factories import (
     PlanFactory,
     StudentFactory,
 )
+
+from .factories import ExpenseCategoryFactory, ExpenseFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -560,10 +576,10 @@ def test_ledger_month_filter_follows_the_date_received_not_the_month_paid():
 
     assert october_payment.allocations.get().expected_payment.month == OCTOBER
     received_in_september = ledger_entry_list(
-        profession=profession, fiscal_year=2026, received_month=9
+        profession=profession, fiscal_year=2026, month=9
     )
     received_in_october = ledger_entry_list(
-        profession=profession, fiscal_year=2026, received_month=10
+        profession=profession, fiscal_year=2026, month=10
     )
     assert [entry.payment for entry in received_in_september] == [october_payment]
     assert received_in_october == []
@@ -908,3 +924,100 @@ def test_lesson_year_overview_lists_only_the_months_of_that_year():
 
     assert len(lines) == 11
     assert ExpectedPayment.objects.filter(student=student).count() == 22
+
+
+# --- Expenses ---------------------------------------------------------------
+
+
+def expense_fields(**overrides):
+    fields = {
+        "paid_on": datetime.date(2026, 10, 2),
+        "amount": Decimal("45.00"),
+        "method": PaymentMethod.TWINT,
+        "description": "[TEST] Software subscription",
+        "notes": "",
+    }
+    fields.update(overrides)
+    return fields
+
+
+def test_expense_create_refuses_an_archived_label():
+    category = ExpenseCategoryFactory.create(is_archived=True)
+
+    with pytest.raises(ValidationError) as excinfo:
+        expense_create(
+            profession=category.profession, category=category, **expense_fields()
+        )
+
+    assert excinfo.value.code == "category_archived"
+    assert not Expense.objects.exists()
+
+
+def test_expense_create_refuses_a_label_of_another_profession():
+    profession = ProfessionFactory.create()
+    foreign_category = ExpenseCategoryFactory.create()
+
+    with pytest.raises(ValidationError):
+        expense_create(
+            profession=profession, category=foreign_category, **expense_fields()
+        )
+
+    assert not Expense.objects.exists()
+
+
+def test_expense_update_keeps_an_archived_label_but_refuses_switching_to_one():
+    expense = ExpenseFactory.create()
+    expense_category_archive(category=expense.category)
+    other_archived = ExpenseCategoryFactory.create(
+        profession=expense.profession, is_archived=True
+    )
+
+    updated = expense_update(
+        expense=expense,
+        category=expense.category,
+        **expense_fields(amount=Decimal("50.00"), method=PaymentMethod.CASH),
+    )
+
+    assert updated.amount == Decimal("50.00")
+    assert updated.method == PaymentMethod.CASH
+    with pytest.raises(ValidationError) as excinfo:
+        expense_update(expense=expense, category=other_archived, **expense_fields())
+    assert excinfo.value.code == "category_archived"
+
+
+def test_expense_delete_removes_it_from_the_fiscal_year_total():
+    expense = ExpenseFactory.create(paid_on=datetime.date(2026, 10, 2))
+    profession = expense.profession
+
+    expense_delete(expense=expense)
+
+    total = expense_total_for_fiscal_year(profession=profession, fiscal_year=2026)
+    assert total == Decimal("0.00")
+    assert not Expense.objects.exists()
+
+
+def test_expense_category_name_must_be_unique_within_the_profession():
+    category = ExpenseCategoryFactory.create(name="Informatique")
+    ExpenseCategoryFactory.create(name="Informatique")  # another profession
+    other = ExpenseCategoryFactory.create(profession=category.profession, name="Local")
+
+    with pytest.raises(ValidationError):
+        expense_category_create(profession=category.profession, name="Informatique")
+    with pytest.raises(ValidationError):
+        expense_category_update(category=other, name="Informatique")
+
+    renamed = expense_category_update(category=other, name="Matériel")
+    assert renamed.name == "Matériel"
+
+
+def test_expense_category_delete_is_refused_once_used():
+    expense = ExpenseFactory.create()
+    unused = ExpenseCategoryFactory.create(profession=expense.profession)
+
+    with pytest.raises(ValidationError) as excinfo:
+        expense_category_delete(category=expense.category)
+    expense_category_delete(category=unused)
+
+    assert excinfo.value.code == "category_used"
+    assert ExpenseCategory.objects.filter(pk=expense.category.pk).exists()
+    assert not ExpenseCategory.objects.filter(pk=unused.pk).exists()

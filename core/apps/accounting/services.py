@@ -11,7 +11,14 @@ from django.utils.translation import gettext as _
 from core.apps.accounts.models import Profession
 from core.apps.students.models import Payer, Student
 
-from .models import ExpectedPayment, Payment, PaymentAllocation, PaymentMethod
+from .models import (
+    ExpectedPayment,
+    Expense,
+    ExpenseCategory,
+    Payment,
+    PaymentAllocation,
+    PaymentMethod,
+)
 from .selectors import (
     ZERO,
     expected_months_due,
@@ -447,3 +454,143 @@ def one_off_income_update(
         received_on,
     )
     return payment
+
+
+# --- Expense categories -----------------------------------------------------
+
+
+def expense_category_create(*, profession: Profession, name: str) -> ExpenseCategory:
+    category = ExpenseCategory(profession=profession, name=name)
+    category.full_clean()
+    category.save()
+    logger.info(
+        "Expense category created: category_id=%s profession_id=%s",
+        category.pk,
+        profession.pk,
+    )
+    return category
+
+
+def expense_category_update(*, category: ExpenseCategory, name: str) -> ExpenseCategory:
+    category.name = name
+    category.full_clean()
+    category.save()
+    logger.info("Expense category updated: category_id=%s", category.pk)
+    return category
+
+
+def expense_category_archive(*, category: ExpenseCategory) -> ExpenseCategory:
+    category.is_archived = True
+    category.save(update_fields=["is_archived"])
+    logger.info("Expense category archived: category_id=%s", category.pk)
+    return category
+
+
+def expense_category_unarchive(*, category: ExpenseCategory) -> ExpenseCategory:
+    category.is_archived = False
+    category.save(update_fields=["is_archived"])
+    logger.info("Expense category unarchived: category_id=%s", category.pk)
+    return category
+
+
+@transaction.atomic
+def expense_category_delete(*, category: ExpenseCategory) -> None:
+    """Delete a label never used; a label carried by expenses is archived instead."""
+    if category.expenses.exists():
+        raise ValidationError(
+            _("Ce label est déjà utilisé : archivez-le plutôt."),
+            code="category_used",
+        )
+    category_id = category.pk
+    category.delete()
+    logger.info("Expense category deleted: category_id=%s", category_id)
+
+
+# --- Expenses ---------------------------------------------------------------
+
+
+def _expense_category_validate(*, category: ExpenseCategory) -> None:
+    if category.is_archived:
+        raise ValidationError(
+            _("Ce label est archivé : réactivez-le ou choisissez-en un autre."),
+            code="category_archived",
+        )
+
+
+def expense_create(
+    *,
+    profession: Profession,
+    category: ExpenseCategory,
+    paid_on: date,
+    amount: Decimal,
+    method: PaymentMethod,
+    description: str,
+    notes: str,
+) -> Expense:
+    """Record an expense.
+
+    Business rule (SPECS « Gestion des dépenses »): expenses are entered by
+    hand, never from a bank import, and count in the fiscal year of `paid_on`.
+    """
+    _expense_category_validate(category=category)
+    expense = Expense(
+        profession=profession,
+        category=category,
+        paid_on=paid_on,
+        amount=amount,
+        method=method,
+        description=description,
+        notes=notes,
+    )
+    expense.full_clean()
+    expense.save()
+    logger.info(
+        "Expense created: expense_id=%s category_id=%s amount=%s paid_on=%s",
+        expense.pk,
+        category.pk,
+        amount,
+        paid_on,
+    )
+    return expense
+
+
+def expense_update(
+    *,
+    expense: Expense,
+    category: ExpenseCategory,
+    paid_on: date,
+    amount: Decimal,
+    method: PaymentMethod,
+    description: str,
+    notes: str,
+) -> Expense:
+    """Correct an expense.
+
+    An archived label is refused only when the label changes: an old expense
+    that already carries it can still be corrected.
+    """
+    if category.pk != expense.category_id:
+        _expense_category_validate(category=category)
+    expense.category = category
+    expense.paid_on = paid_on
+    expense.amount = amount
+    expense.method = method
+    expense.description = description
+    expense.notes = notes
+    expense.full_clean()
+    expense.save()
+    logger.info(
+        "Expense updated: expense_id=%s category_id=%s amount=%s paid_on=%s",
+        expense.pk,
+        category.pk,
+        amount,
+        paid_on,
+    )
+    return expense
+
+
+def expense_delete(*, expense: Expense) -> None:
+    expense_id = expense.pk
+    amount = expense.amount
+    expense.delete()
+    logger.info("Expense deleted: expense_id=%s amount=%s", expense_id, amount)

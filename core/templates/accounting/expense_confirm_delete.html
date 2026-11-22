@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% load i18n money %}
+
+{% block content %}
+  <div class="card form-card">
+    <div class="card-body">
+      <p class="mb-3">
+        {% blocktranslate trimmed with description=expense.description amount=expense.amount|chf day=expense.paid_on|date:"d.m.Y" %}
+          La dépense « {{ description }} » de {{ amount }} payée le {{ day }} sera supprimée de la comptabilité.
+        {% endblocktranslate %}
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-danger">{% translate "Supprimer la dépense" %}</button>
+          <a class="btn btn-outline-secondary" href="{{ cancel_url }}">{% translate "Retour" %}</a>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock content %}

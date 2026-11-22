@@ -3,7 +3,8 @@
 Le vocabulaire est fixé par le glossaire de [CLAUDE.md](../CLAUDE.md) : « activité » se dit
 `Profession` dans le code, « élève » `Student`, « formule » `Plan`, « payeur » `Payer`,
 « attribution de formule » `PlanAssignment`, « année de cours » `LessonYear`, « pause »
-`StudentPause`, « paiement attendu » `ExpectedPayment`, « paiement » ou « recette » `Payment`.
+`StudentPause`, « paiement attendu » `ExpectedPayment`, « paiement » ou « recette » `Payment`,
+« dépense » `Expense`, « label de dépense » `ExpenseCategory`.
 
 ## Modèles et relations
 
@@ -27,6 +28,9 @@ erDiagram
     Payer |o--o{ Payment : "verse"
     Payment ||--o{ PaymentAllocation : "se répartit en"
     ExpectedPayment ||--o{ PaymentAllocation : "est réglé par"
+    Profession ||--o{ ExpenseCategory : "définit"
+    Profession ||--o{ Expense : "paie"
+    ExpenseCategory ||--o{ Expense : "classe"
 
     Profession {
         string name
@@ -78,6 +82,16 @@ erDiagram
     }
     PaymentAllocation {
         decimal amount "part du paiement pour ce mois"
+    }
+    ExpenseCategory {
+        string name "unique par activité"
+        bool is_archived
+    }
+    Expense {
+        date paid_on "fixe l'année fiscale"
+        decimal amount
+        string method "bank_transfer, twint, cash, other"
+        string description
     }
 ```
 
@@ -299,25 +313,48 @@ Les services `payment_create` et `payment_update` reçoivent les parts confirmé
 l'utilisateur et les vérifient : mois du même élève ou payeur, non annulé, part au plus égale
 au reste dû, somme au plus égale au paiement.
 
+## Dépenses et labels
+
+Une dépense (`Expense`) est de l'argent réellement payé : une description, un label, une date
+de paiement, un montant, un mode de paiement de la même liste fixe que les recettes, des notes.
+Elle est toujours saisie à la main, jamais créée depuis l'import bancaire, et n'est liée à aucun
+élève. **Elle appartient à l'année fiscale de `paid_on`**, le jour où elle a été payée.
+
+Les labels (`ExpenseCategory`) appartiennent à l'activité, portent un nom unique par activité et
+se gèrent depuis la page Dépenses. Un label déjà porté par des dépenses ne se supprime pas, il
+s'archive : il quitte la liste déroulante du formulaire mais reste sur les anciennes dépenses
+(`expense_category_choice_list` garde le label d'une dépense en cours de modification, même
+archivé). `expense_create` refuse un label archivé ; `expense_update` ne le refuse que s'il
+change.
+
+`expense_totals_by_category` additionne les dépenses d'une année fiscale par label : c'est le
+tableau « Par label » de la page Dépenses et, plus tard, la ventilation du compte
+d'exploitation.
+
 ## Écritures comptables et année fiscale
 
 Il n'y a pas de table d'écritures. Une écriture (`LedgerEntry`) est une dataclass produite par
-`ledger_entry_list` à partir des paiements, et plus tard des dépenses : une écriture n'existe
-que pour de l'argent réellement reçu ou payé, jamais pour un montant attendu.
-`income_for_fiscal_year` additionne les recettes par **date de réception**.
+`ledger_entry_list` à partir des paiements et des dépenses : une écriture n'existe que pour de
+l'argent réellement reçu ou payé, jamais pour un montant attendu. Son `kind` vaut `income` ou
+`expense`, son montant est toujours positif, et elle porte le paiement ou la dépense d'origine.
+`fiscal_totals` donne les recettes (par **date de réception**), les dépenses (par **date de
+paiement**) et le solde d'une année fiscale ou d'un de ses mois civils. `ledger_entry_list`
+accepte `kind` pour ne garder que les recettes ou que les dépenses ; les totaux n'en dépendent
+pas.
 
 La page Comptabilité propose deux filtres par mois, qui ne se combinent jamais :
 
-- **« Encaissé en »** (`received_month`, de 1 à 12, sur `ledger_entry_list` et
-  `income_for_fiscal_year`) restreint l'année fiscale au mois de réception. Un paiement reçu
-  le 28 octobre pour novembre est une recette d'octobre.
+- **« Encaissé en »** (`received_month` pour les recettes, `paid_month` pour les dépenses,
+  `month` sur `ledger_entry_list` et `fiscal_totals`, de 1 à 12) restreint l'année fiscale à un
+  mois civil : celui où l'argent a été reçu ou payé. Un paiement reçu le 28 octobre pour
+  novembre est une recette d'octobre.
 - **« Mois réglé »** (`settled_month`, premier jour d'un mois de cours) relève de l'année de
   cours. `ledger_entry_list_for_settled_month` liste les paiements attribués à ce mois, quelle
   que soit leur date de réception, et `income_for_settled_month` en fait le total. Chaque
-  écriture ne porte que la part attribuée à ce mois ; une recette ponctuelle n'y figure
-  jamais. La vue ignore alors l'année fiscale.
+  écriture ne porte que la part attribuée à ce mois ; une recette ponctuelle ou une dépense
+  n'y figure jamais. La vue ignore alors l'année fiscale.
 
 ## À venir
 
-Les dépenses, l'import bancaire et le rapprochement sont décrits dans
-[SPECS.md](../SPECS.md) et seront documentés ici tranche par tranche.
+L'import bancaire et le rapprochement sont décrits dans [SPECS.md](../SPECS.md) et seront
+documentés ici tranche par tranche.

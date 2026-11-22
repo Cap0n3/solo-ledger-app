@@ -301,3 +301,66 @@ Choisir un mois réglé met de côté l'année fiscale et « Encaissé en », qu
 « Toutes » et « Tous les mois » ; changer l'un des deux quitte cette vue. Écarté : combiner
 les filtres, car un paiement reçu le 28 décembre pour janvier ne se trouverait que sous
 l'année fiscale précédente, alors que le but est de voir tout ce qui règle un mois.
+
+## Préparation de la tranche 3 (22 novembre 2026)
+
+**Les dépenses entrent dans la page Comptabilité dès cette tranche.**
+La spécification et le wireframe décrivent une liste mêlée de recettes et de dépenses, avec le
+solde. La page Dépenses reste la vue détaillée, par année fiscale et par label. Écarté : garder
+la Comptabilité limitée aux recettes jusqu'au compte d'exploitation.
+
+**Les labels se gèrent depuis la page Dépenses.**
+Un bouton « Gérer les labels » ouvre leur liste ; la rubrique Dépenses reste surlignée.
+Écartés : une carte dans Paramètres (les labels relèvent de la saisie courante, pas du
+paramétrage de l'activité) et la création d'un label depuis le formulaire de dépense (un champ
+de plus pour un geste rare).
+
+**Pas de justificatif joint.**
+Les reçus restent classés hors de l'application, comme les factures. Un champ fichier pourra
+s'ajouter plus tard sans toucher au reste. Écarté : un fichier facultatif par dépense, qui
+ajoutait le stockage et la sauvegarde des fichiers au périmètre.
+
+**Un label utilisé s'archive, comme une formule.**
+Un label archivé quitte la liste déroulante mais reste sur les anciennes dépenses ; la
+suppression n'est possible que s'il n'a jamais servi. Écartée : la suppression seule, qui
+laissait les vieux labels encombrer la liste.
+
+**Champs d'une dépense : le minimum de la spécification.**
+Description obligatoire, label, date de paiement, montant, mode de paiement, notes. Pas de
+fournisseur ni de numéro de pièce, et aucun lien avec un élève. Écartés : ces champs, que la
+spécification ne demande pas et que le compte d'exploitation n'utilise pas.
+
+**Labels par activité, sans jeu de départ.**
+Un compte neuf démarre sans label ; la page Dépenses et le formulaire renvoient vers leur
+création. Écarté : créer « Informatique », « Publicité » et consorts à la création de
+l'activité, des exemples de la spécification plutôt que les labels réels de l'utilisateur.
+
+**« Encaissé en » garde son nom et s'applique aussi aux dépenses.**
+Pour une dépense, le filtre retient le mois de paiement ; l'aide le précise. « Mois réglé » ne
+montre que des recettes, une dépense ne réglant aucun mois. Écarté : renommer le filtre
+« Mois », qui se confondait avec « Mois réglé ».
+
+## Tranche 3, dépenses (22 novembre 2026)
+
+**Une écriture est une union typée, toujours sans table.**
+`LedgerEntry` porte un `kind` (`income` ou `expense`) et l'un des deux enregistrements. Les
+montants restent positifs ; le type dit dans quel sens l'argent est allé. Écartée : une table
+d'écritures commune, déjà rejetée à la tranche 2.
+
+**Les totaux fiscaux viennent d'un seul selector.**
+`fiscal_totals` renvoie recettes, dépenses et solde pour une année ou un mois civil ; la vue ne
+soustrait rien. Le compte d'exploitation et le tableau de bord le réutiliseront. Les années
+proposées par le sélecteur viennent des paiements et des dépenses.
+
+**Une dépense corrigée ramène à la liste de son année.**
+La redirection porte `?year=<année de la dépense>`, pour ne pas retomber sur l'année courante
+après la correction d'une dépense ancienne. Un label archivé reste accepté sur une dépense qui
+le porte déjà : seul un changement vers un label archivé est refusé.
+
+**Un sélecteur à trois boutons filtre les écritures par type.**
+« Tout », « Recettes » et « Dépenses » dans l'en-tête du tableau, sous forme de liens qui
+gardent l'année et le mois ; la carte du total correspondant prend un contour accentué et les
+totaux ne changent pas. Le sélecteur disparaît en vue « Mois réglé ». Écartés : une quatrième
+liste déroulante dans la barre des filtres (il faut l'ouvrir pour voir ce qui est actif) et des
+cartes de totaux cliquables (rien n'indique qu'elles se cliquent, et il manque le retour à
+« Tout »).

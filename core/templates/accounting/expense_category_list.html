@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% block page_actions %}
+  <a class="btn btn-primary"
+     href="{% url 'accounting:expense_category_create' %}">{% translate "Nouveau label" %}</a>
+  <a class="btn btn-outline-secondary"
+     href="{% url 'accounting:expense_list' %}">{% translate "Retour aux dépenses" %}</a>
+{% endblock page_actions %}
+{% block content %}
+  <div class="card">
+    <div class="card-header fw-semibold">{% translate "Liste des labels" %}</div>
+    {% if items %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th scope="col">{% translate "Label" %}</th>
+              <th scope="col" class="text-end">{% translate "Dépenses" %}</th>
+              <th scope="col">{% translate "Statut" %}</th>
+              <th scope="col" class="text-end">{% translate "Actions" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+              <tr{% if item.category.is_archived %} class="text-secondary"{% endif %}>
+                <td class="fw-semibold">{{ item.category.name }}</td>
+                <td class="text-end">{{ item.expense_count }}</td>
+                <td>
+                  {% if item.category.is_archived %}
+                    <span class="badge text-bg-secondary">{% translate "Archivé" %}</span>
+                  {% else %}
+                    <span class="badge text-bg-success">{% translate "Actif" %}</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">
+                  <div class="d-inline-flex gap-2">
+                    <a class="btn btn-outline-secondary btn-sm"
+                       href="{% url 'accounting:expense_category_update' item.category.pk %}">{% translate "Modifier" %}</a>
+                    <form method="post"
+                          action="{% url 'accounting:expense_category_archive_toggle' item.category.pk %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-outline-secondary btn-sm">
+                        {% if item.category.is_archived %}
+                          {% translate "Réactiver" %}
+                        {% else %}
+                          {% translate "Archiver" %}
+                        {% endif %}
+                      </button>
+                    </form>
+                    {% if item.expense_count == 0 %}
+                      <form method="post"
+                            action="{% url 'accounting:expense_category_delete' item.category.pk %}">
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="btn btn-outline-danger btn-sm">{% translate "Supprimer" %}</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body text-secondary">
+        {% translate "Aucun label pour le moment. Créez-en un, par exemple « Informatique » ou « Publicité »." %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

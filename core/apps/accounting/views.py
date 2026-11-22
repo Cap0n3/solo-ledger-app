@@ -5,6 +5,7 @@ from decimal import Decimal
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db.models import QuerySet
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -23,13 +24,21 @@ from .forms import (
     AllocationForm,
     ExpectedPaymentAmountForm,
     ExpectedPaymentCancelForm,
+    ExpenseCategoryForm,
+    ExpenseForm,
     OneOffIncomeForm,
     PaymentForm,
 )
-from .models import ExpectedPayment, Payment, PaymentMethod
+from .models import ExpectedPayment, Expense, ExpenseCategory, Payment, PaymentMethod
 from .selectors import AllocatableMonth, AllocationProposal
 
 ACTION_SAVE = "save"
+# The three-button switch above the ledger table: all entries, income or expenses.
+LEDGER_KIND_FILTERS = (
+    ("", _("Tout")),
+    (selectors.LedgerEntryKind.INCOME.value, _("Recettes")),
+    (selectors.LedgerEntryKind.EXPENSE.value, _("Dépenses")),
+)
 
 
 def _target_url(*, student: Student | None, payer: Payer | None) -> str:
@@ -54,6 +63,13 @@ def _received_month_selected(*, value: str | None) -> int | None:
     """The month number asked for, or None for the whole year."""
     if value is not None and value.isdigit() and 1 <= int(value) <= 12:
         return int(value)
+    return None
+
+
+def _ledger_kind_selected(*, value: str | None) -> selectors.LedgerEntryKind | None:
+    """The entry type asked for by the switch, or None for every entry."""
+    if value in selectors.LedgerEntryKind.values:
+        return selectors.LedgerEntryKind(value)
     return None
 
 
@@ -89,12 +105,13 @@ def _ledger_for_settled_month(
 
 @profession_required
 def ledger_entry_list(request: ProfessionHttpRequest) -> HttpResponse:
-    """Income actually received during a fiscal (calendar) year.
+    """Income received and expenses paid during a fiscal (calendar) year.
 
     Two month filters exist and are never combined. « Encaissé en » narrows the
-    fiscal year to the month the money was received. « Mois réglé » is a
-    lesson-year view: every payment allocated to that lesson month, whenever it
-    was received, so the fiscal year no longer applies.
+    fiscal year to one calendar month: the month income was received or an
+    expense was paid. « Mois réglé » is a lesson-year view: every payment
+    allocated to that lesson month, whenever it was received, so the fiscal
+    year no longer applies and no expense appears.
     """
     today = timezone.localdate()
     fiscal_years = selectors.fiscal_year_list(
@@ -109,13 +126,15 @@ def ledger_entry_list(request: ProfessionHttpRequest) -> HttpResponse:
     settled_month_groups = selectors.settled_month_groups(profession=request.profession)
     context: dict[str, object] = {
         "page_title": _("Comptabilité"),
-        "page_subtitle": _("Recettes reçues, par année fiscale"),
+        "page_subtitle": _("Recettes reçues et dépenses payées, par année fiscale"),
         "fiscal_years": fiscal_years,
         "fiscal_year": fiscal_year,
         "months": months,
         "settled_month_groups": settled_month_groups,
         "settled_month": None,
         "selected_month": None,
+        "kind_filters": LEDGER_KIND_FILTERS,
+        "selected_kind": "",
     }
     settled_month = _settled_month_selected(
         value=request.GET.get("settled"), groups=settled_month_groups
@@ -128,30 +147,289 @@ def ledger_entry_list(request: ProfessionHttpRequest) -> HttpResponse:
     received_month = _received_month_selected(value=request.GET.get("month"))
     if received_month is not None:
         context["selected_month"] = date(fiscal_year, received_month, 1)
+    kind = _ledger_kind_selected(value=request.GET.get("type"))
+    if kind is not None:
+        context["selected_kind"] = kind.value
     context["entries"] = selectors.ledger_entry_list(
         profession=request.profession,
         fiscal_year=fiscal_year,
-        received_month=received_month,
+        month=received_month,
+        kind=kind,
     )
-    context["income_total"] = selectors.income_for_fiscal_year(
+    context["totals"] = selectors.fiscal_totals(
         profession=request.profession,
         fiscal_year=fiscal_year,
-        received_month=received_month,
+        month=received_month,
     )
-    context["fiscal_year_income_total"] = selectors.income_for_fiscal_year(
+    context["fiscal_year_totals"] = selectors.fiscal_totals(
         profession=request.profession, fiscal_year=fiscal_year
     )
     return render(request, "accounting/ledger_entry_list.html", context)
 
 
+# --- Expense categories (« labels ») ----------------------------------------
+
+
+@profession_required
+def expense_category_list(request: ProfessionHttpRequest) -> HttpResponse:
+    context = {
+        "page_title": _("Labels de dépense"),
+        "page_subtitle": _("Le label d'une dépense dit de quel type elle est"),
+        "items": selectors.expense_category_list_items(profession=request.profession),
+    }
+    return render(request, "accounting/expense_category_list.html", context)
+
+
+def _expense_category_form_response(
+    request: ProfessionHttpRequest, *, category: ExpenseCategory | None
+) -> HttpResponse:
+    if request.method == "POST":
+        form = ExpenseCategoryForm(request.POST)
+        if form.is_valid():
+            name = form.cleaned_data["name"]
+            try:
+                if category is None:
+                    services.expense_category_create(
+                        profession=request.profession, name=name
+                    )
+                else:
+                    services.expense_category_update(category=category, name=name)
+            except ValidationError as error:
+                add_service_errors(form, error)
+            else:
+                if category is None:
+                    messages.success(request, _("Label créé."))
+                else:
+                    messages.success(request, _("Label mis à jour."))
+                return redirect("accounting:expense_category_list")
+    elif category is None:
+        form = ExpenseCategoryForm()
+    else:
+        form = ExpenseCategoryForm.for_category(category)
+    context = {
+        "page_title": _("Nouveau label") if category is None else category.name,
+        "page_subtitle": (
+            _("Labels de dépense") if category is None else _("Modifier le label")
+        ),
+        "form": form,
+    }
+    return render(request, "accounting/expense_category_form.html", context)
+
+
+@profession_required
+def expense_category_create(request: ProfessionHttpRequest) -> HttpResponse:
+    return _expense_category_form_response(request, category=None)
+
+
+@profession_required
+def expense_category_update(
+    request: ProfessionHttpRequest, category_id: int
+) -> HttpResponse:
+    category = selectors.expense_category_get(
+        profession=request.profession, category_id=category_id
+    )
+    return _expense_category_form_response(request, category=category)
+
+
+@profession_required
+@require_POST
+def expense_category_archive_toggle(
+    request: ProfessionHttpRequest, category_id: int
+) -> HttpResponse:
+    category = selectors.expense_category_get(
+        profession=request.profession, category_id=category_id
+    )
+    if category.is_archived:
+        services.expense_category_unarchive(category=category)
+        messages.success(request, _("Label réactivé."))
+    else:
+        services.expense_category_archive(category=category)
+        messages.success(request, _("Label archivé."))
+    return redirect("accounting:expense_category_list")
+
+
+@profession_required
+@require_POST
+def expense_category_delete(
+    request: ProfessionHttpRequest, category_id: int
+) -> HttpResponse:
+    category = selectors.expense_category_get(
+        profession=request.profession, category_id=category_id
+    )
+    try:
+        services.expense_category_delete(category=category)
+    except ValidationError as error:
+        for message in error.messages:
+            messages.error(request, message)
+    else:
+        messages.success(request, _("Label supprimé."))
+    return redirect("accounting:expense_category_list")
+
+
+# --- Expenses ---------------------------------------------------------------
+
+
+def _expense_category_selected(
+    *, value: str | None, categories: QuerySet[ExpenseCategory]
+) -> ExpenseCategory | None:
+    """The label asked for by the filter, if it belongs to the profession."""
+    if value is None or not value.isdigit():
+        return None
+    return categories.filter(pk=int(value)).first()
+
+
+def _category_total(
+    *, totals: list[selectors.ExpenseCategoryTotal], category: ExpenseCategory
+) -> Decimal:
+    for total in totals:
+        if total.category == category:
+            return total.total
+    return selectors.ZERO
+
+
+def _expense_list_url(*, fiscal_year: int) -> str:
+    """The expense list opened on the year an expense belongs to."""
+    return f"{reverse('accounting:expense_list')}?year={fiscal_year}"
+
+
 @profession_required
 def expense_list(request: ProfessionHttpRequest) -> HttpResponse:
-    # Placeholder page: the real view arrives with the expenses milestone.
+    """Expenses of a fiscal (calendar) year, by the day they were paid, with
+    the total of each label."""
+    today = timezone.localdate()
+    fiscal_years = selectors.fiscal_year_list(
+        profession=request.profession, today=today
+    )
+    fiscal_year = _fiscal_year_selected(
+        value=request.GET.get("year"), years=fiscal_years, today=today
+    )
+    categories = selectors.expense_category_list(profession=request.profession)
+    selected_category = _expense_category_selected(
+        value=request.GET.get("category"), categories=categories
+    )
+    category_totals = selectors.expense_totals_by_category(
+        profession=request.profession, fiscal_year=fiscal_year
+    )
+    fiscal_year_expense_total = selectors.expense_total_for_fiscal_year(
+        profession=request.profession, fiscal_year=fiscal_year
+    )
+    if selected_category is None:
+        expense_total = fiscal_year_expense_total
+    else:
+        expense_total = _category_total(
+            totals=category_totals, category=selected_category
+        )
     context = {
         "page_title": _("Dépenses"),
-        "page_subtitle": _("Saisie et consultation des dépenses par label"),
+        "page_subtitle": _("Dépenses de l'activité, par année fiscale et par label"),
+        "fiscal_years": fiscal_years,
+        "fiscal_year": fiscal_year,
+        "categories": categories,
+        "has_categories": categories.exists(),
+        "selected_category": selected_category,
+        "expenses": selectors.expense_list(
+            profession=request.profession,
+            fiscal_year=fiscal_year,
+            category=selected_category,
+        ),
+        "expense_total": expense_total,
+        "fiscal_year_expense_total": fiscal_year_expense_total,
+        "category_totals": category_totals,
     }
-    return render(request, "placeholder.html", context)
+    return render(request, "accounting/expense_list.html", context)
+
+
+def _expense_form_response(
+    request: ProfessionHttpRequest, *, expense: Expense | None
+) -> HttpResponse:
+    profession = request.profession
+    current_category = expense.category if expense is not None else None
+    if request.method == "POST":
+        form = ExpenseForm.for_profession(
+            profession, data=request.POST, current_category=current_category
+        )
+        if form.is_valid():
+            fields = form.cleaned_data
+            try:
+                if expense is None:
+                    saved = services.expense_create(
+                        profession=profession,
+                        category=fields["category"],
+                        paid_on=fields["paid_on"],
+                        amount=fields["amount"],
+                        method=fields["method"],
+                        description=fields["description"],
+                        notes=fields["notes"],
+                    )
+                else:
+                    saved = services.expense_update(
+                        expense=expense,
+                        category=fields["category"],
+                        paid_on=fields["paid_on"],
+                        amount=fields["amount"],
+                        method=fields["method"],
+                        description=fields["description"],
+                        notes=fields["notes"],
+                    )
+            except ValidationError as error:
+                add_service_errors(form, error)
+            else:
+                messages.success(request, _("Dépense enregistrée."))
+                return redirect(_expense_list_url(fiscal_year=saved.fiscal_year))
+    elif expense is None:
+        form = ExpenseForm.for_profession(
+            profession, initial={"paid_on": timezone.localdate()}
+        )
+    else:
+        form = ExpenseForm.for_expense(expense)
+    has_categories = selectors.expense_category_choice_list(
+        profession=profession, include=current_category
+    ).exists()
+    if expense is None:
+        cancel_url = reverse("accounting:expense_list")
+    else:
+        cancel_url = _expense_list_url(fiscal_year=expense.fiscal_year)
+    context = {
+        "page_title": _("Nouvelle dépense") if expense is None else expense.description,
+        "page_subtitle": _("Dépenses") if expense is None else _("Modifier la dépense"),
+        "form": form,
+        "has_categories": has_categories,
+        "cancel_url": cancel_url,
+    }
+    return render(request, "accounting/expense_form.html", context)
+
+
+@profession_required
+def expense_create(request: ProfessionHttpRequest) -> HttpResponse:
+    return _expense_form_response(request, expense=None)
+
+
+@profession_required
+def expense_update(request: ProfessionHttpRequest, expense_id: int) -> HttpResponse:
+    expense = selectors.expense_get(
+        profession=request.profession, expense_id=expense_id
+    )
+    return _expense_form_response(request, expense=expense)
+
+
+@profession_required
+def expense_delete(request: ProfessionHttpRequest, expense_id: int) -> HttpResponse:
+    """Confirmation page, then deletion of an expense."""
+    expense = selectors.expense_get(
+        profession=request.profession, expense_id=expense_id
+    )
+    back_url = _expense_list_url(fiscal_year=expense.fiscal_year)
+    if request.method == "POST":
+        services.expense_delete(expense=expense)
+        messages.success(request, _("Dépense supprimée."))
+        return redirect(back_url)
+    context = {
+        "page_title": _("Supprimer la dépense"),
+        "page_subtitle": _("Dépenses"),
+        "expense": expense,
+        "cancel_url": back_url,
+    }
+    return render(request, "accounting/expense_confirm_delete.html", context)
 
 
 # --- Monthly payments -------------------------------------------------------

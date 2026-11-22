@@ -402,7 +402,8 @@ def test_help_redirects_anonymous_user_to_login(client):
 
 
 @pytest.mark.parametrize(
-    "nav_section", ["students", "payers", "plans", "accounting", "settings"]
+    "nav_section",
+    ["students", "payers", "plans", "accounting", "expenses", "settings"],
 )
 def test_help_has_a_section_for_each_documented_menu_entry(client, nav_section):
     # The sidebar link targets `#<nav_section>`: the anchor must exist.

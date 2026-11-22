@@ -5,7 +5,10 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from core.apps.accounting.seed import seed_profession_payments
+from core.apps.accounting.seed import (
+    seed_profession_expenses,
+    seed_profession_payments,
+)
 from core.apps.accounts.models import Profession, User
 from core.apps.accounts.selectors import profession_list
 from core.apps.accounts.services import profession_create, user_create
@@ -42,7 +45,8 @@ SEED_ACCOUNTS = (
 class Command(BaseCommand):
     help = (
         "Create fake development data: two teacher accounts with one profession "
-        "each (plans, lesson years, payers and students included), plus a "
+        "each (plans, lesson years, payers, students, payments and expenses "
+        "included), plus a "
         "technical admin account. Safe to run several times. Refused unless "
         "settings.SEED_ALLOWED is true."
     )
@@ -63,6 +67,7 @@ class Command(BaseCommand):
                 stdout=self.stdout,
             )
             seed_profession_payments(profession=profession, stdout=self.stdout)
+            seed_profession_expenses(profession=profession, stdout=self.stdout)
         self._admin_get_or_create()
         self.stdout.write(
             self.style.SUCCESS(

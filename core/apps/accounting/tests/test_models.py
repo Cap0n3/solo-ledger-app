@@ -9,7 +9,12 @@ from core.apps.accounting.models import Payment
 from core.apps.accounts.tests.factories import ProfessionFactory
 from core.apps.students.tests.factories import PayerFactory, StudentFactory
 
-from .factories import ExpectedPaymentFactory, PaymentFactory
+from .factories import (
+    ExpectedPaymentFactory,
+    ExpenseCategoryFactory,
+    ExpenseFactory,
+    PaymentFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -99,3 +104,40 @@ def test_payment_fiscal_year_is_the_year_it_was_received():
     )
 
     assert payment.fiscal_year == 2026
+
+
+def test_expense_category_name_is_unique_per_profession():
+    category = ExpenseCategoryFactory.create(name="Informatique")
+    ExpenseCategoryFactory.create(name="Informatique")  # another profession
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        ExpenseCategoryFactory.create(
+            profession=category.profession, name="Informatique"
+        )
+
+
+def test_expense_category_must_belong_to_same_profession():
+    expense = ExpenseFactory.create()
+    expense.category = ExpenseCategoryFactory.create()
+
+    with pytest.raises(ValidationError) as excinfo:
+        expense.full_clean()
+
+    assert "category" in excinfo.value.error_dict
+
+
+def test_expense_needs_a_description_and_a_positive_amount():
+    expense = ExpenseFactory.create()
+    expense.description = ""
+    expense.amount = Decimal("0.00")
+
+    with pytest.raises(ValidationError) as excinfo:
+        expense.full_clean()
+
+    assert set(excinfo.value.error_dict) == {"description", "amount"}
+
+
+def test_expense_fiscal_year_is_the_year_it_was_paid():
+    expense = ExpenseFactory.build(paid_on=datetime.date(2026, 12, 30))
+
+    assert expense.fiscal_year == 2026

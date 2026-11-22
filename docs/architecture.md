@@ -18,8 +18,8 @@ core/
 ├── apps/
 │   ├── accounts/      User, Profession, LessonYear, décorateur et types de requête, seed
 │   ├── students/      Plan, Payer, Student, StudentPause, PlanAssignment
-│   ├── accounting/    ExpectedPayment, Payment, PaymentAllocation ; dépenses à la tranche 3
-│   ├── bank_imports/  relevés bancaires (page provisoire, tranche 3)
+│   ├── accounting/    ExpectedPayment, Payment, PaymentAllocation, ExpenseCategory, Expense
+│   ├── bank_imports/  relevés bancaires (page provisoire, tranche 4)
 │   └── reports/       tableau de bord, statistiques, compte d'exploitation (tranches 2 et 5)
 ├── utils/             helpers partagés : mois (months.py), champs de formulaire (forms.py)
 ├── templates/         base.html, includes/, un dossier par app

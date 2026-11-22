@@ -2,7 +2,12 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from core.apps.accounting.models import ExpectedPayment, Payment
+from core.apps.accounting.models import (
+    ExpectedPayment,
+    Expense,
+    ExpenseCategory,
+    Payment,
+)
 from core.apps.accounts.management.commands.seed import SEED_PASSWORD
 from core.apps.accounts.models import LessonYear, Profession, User
 from core.apps.students.models import (
@@ -47,8 +52,16 @@ def test_seed_is_idempotent_and_creates_usable_accounts(settings):
     one_off_incomes = Payment.objects.filter(kind=Payment.Kind.ONE_OFF)
     assert one_off_incomes.filter(student__isnull=True).count() == 2
     assert all(income.label.startswith("[TEST]") for income in one_off_incomes)
+    assert ExpenseCategory.objects.filter(profession=guitar).count() == 6
+    assert ExpenseCategory.objects.filter(profession=guitar, is_archived=True).exists()
+    assert Expense.objects.filter(profession=guitar).count() == 12
+    assert Expense.objects.filter(profession=singing).count() == 12
+    assert all(
+        expense.description.startswith("[TEST]") for expense in Expense.objects.all()
+    )
     call_command("seed")
     assert Payment.objects.count() == payment_count
+    assert Expense.objects.count() == 24
     guitar_user = User.objects.get(username="test_guitar")
     assert guitar_user.check_password(SEED_PASSWORD)
     assert guitar_user.first_name.startswith("[TEST]")

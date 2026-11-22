@@ -23,6 +23,7 @@
              href="#expected-payments">{% translate "Paiements attendus" %}</a>
           <a class="list-group-item list-group-item-action"
              href="#accounting">{% translate "Comptabilité" %}</a>
+          <a class="list-group-item list-group-item-action" href="#expenses">{% translate "Dépenses" %}</a>
           <a class="list-group-item list-group-item-action" href="#settings">{% translate "Paramètres" %}</a>
         </div>
       </nav>
@@ -530,8 +531,10 @@
           <h3 class="h6 fw-semibold">{% translate "Ce que contient la comptabilité" %}</h3>
           <p>
             {% blocktranslate trimmed %}
-              La comptabilité liste uniquement l'argent réellement reçu. Un montant attendu n'y figure
-              jamais tant qu'il n'est pas payé.
+              La comptabilité liste uniquement l'argent réellement reçu ou payé, c'est-à-dire vos
+              recettes et vos dépenses. Un montant attendu n'y figure jamais tant qu'il n'est pas payé.
+              Les boutons « Tout », « Recettes » et « Dépenses », au-dessus de la liste, n'affichent qu'un
+              type d'écriture. Les totaux de la période restent visibles.
             {% endblocktranslate %}
           </p>
           <div class="help-example">
@@ -642,7 +645,8 @@
               Deux listes permettent de n'afficher qu'un mois, et elles ne répondent pas à la même
               question. « Encaissé en » montre l'argent arrivé sur votre compte pendant un mois de
               l'année fiscale choisie. « Mois réglé » montre tout ce qui a été payé pour les cours
-              d'un mois, quelle que soit la date du versement. L'année fiscale ne compte alors plus.
+              d'un mois, quelle que soit la date du versement. L'année fiscale ne compte alors plus. Pour une dépense, « Encaissé en » retient le mois où
+              vous l'avez payée.
             {% endblocktranslate %}
           </p>
           <div class="help-example">
@@ -675,6 +679,82 @@
               {% blocktranslate trimmed %}
                 Vous avez saisi par erreur le virement de Julien sur la fiche de Lina. Supprimez ce
                 paiement et le mois de Lina redevient impayé. Saisissez-le ensuite pour Julien.
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="expenses" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Dépenses" %}</h2>
+        <div class="card-body">
+          <h3 class="h6 fw-semibold">{% translate "Saisir une dépense" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Une dépense est de l'argent que vous avez payé pour votre activité. Cliquez sur
+              « Saisir une dépense », décrivez-la en quelques mots, choisissez son label, puis indiquez
+              la date de paiement, le montant et le mode de paiement. Elle apparaît ensuite dans la
+              page Dépenses et dans la comptabilité.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Le 2 octobre, vous payez 15 CHF par TWINT pour votre abonnement à un logiciel de
+                partitions. Saisissez « Abonnement logiciel », le label « Informatique », la date du
+                2 octobre, 15 CHF et TWINT.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Les labels" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un label dit de quel type est une dépense. Vous créez les vôtres depuis « Gérer les
+              labels » et vous pouvez les renommer à tout moment. Un label dont vous n'avez plus besoin
+              s'archive. Il disparaît alors de la liste de choix mais reste sur les anciennes dépenses.
+              Un label jamais utilisé peut être supprimé.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous créez les labels « Informatique », « Publicité », « Matériel » et « Local ». Quand vous
+                cessez de louer une salle, vous archivez « Local ». Les loyers passés gardent ce label,
+                mais il ne vous est plus proposé.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Une dépense compte dans l'année où elle est payée" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Comme une recette compte dans l'année où elle est reçue, une dépense compte dans l'année
+              fiscale de sa date de paiement, quel que soit le moment où vous utilisez ce que vous avez
+              acheté. La page Dépenses affiche une année à la fois, avec le total de chaque label.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous achetez des cordes le 28 décembre 2026 pour les cours de janvier. Cette dépense de
+                24 CHF compte dans l'année 2026.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Corriger ou supprimer une dépense" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Une dépense se modifie ou se supprime depuis la page Dépenses ou depuis la comptabilité.
+              La suppression demande une confirmation et ne touche à rien d'autre.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous avez saisi 150 CHF au lieu de 15 CHF pour l'abonnement. Ouvrez la dépense, corrigez
+                le montant et enregistrez. Les totaux de l'année et de la comptabilité se mettent à jour.
               {% endblocktranslate %}
             </p>
           </div>

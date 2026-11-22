@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from .models import ExpectedPayment, Payment, PaymentAllocation
+from .models import (
+    ExpectedPayment,
+    Expense,
+    ExpenseCategory,
+    Payment,
+    PaymentAllocation,
+)
 
 
 @admin.register(ExpectedPayment)
@@ -19,3 +25,15 @@ class PaymentAdmin(admin.ModelAdmin[Payment]):
     list_display = ("received_on", "kind", "student", "payer", "amount", "method")
     list_filter = ("profession", "kind", "method")
     inlines = (PaymentAllocationInline,)
+
+
+@admin.register(ExpenseCategory)
+class ExpenseCategoryAdmin(admin.ModelAdmin[ExpenseCategory]):
+    list_display = ("name", "profession", "is_archived")
+    list_filter = ("profession", "is_archived")
+
+
+@admin.register(Expense)
+class ExpenseAdmin(admin.ModelAdmin[Expense]):
+    list_display = ("paid_on", "description", "category", "amount", "method")
+    list_filter = ("profession", "category", "method")

@@ -1,9 +1,10 @@
-"""Fake payments for development: every case of the payments milestone.
+"""Fake payments and expenses for development: every case of the milestones.
 
 Everything goes through the services, so seeded data obeys the business rules.
 Labels and notes are prefixed with « [TEST] » and nothing here is real data.
 """
 
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
@@ -17,12 +18,15 @@ from core.apps.students.models import Payer, Student
 from core.apps.students.selectors import payer_list, student_list
 from core.utils.months import month_add, month_start
 
-from .models import ExpectedPayment, Payment, PaymentMethod
-from .selectors import expected_payment_list, payment_list
+from .models import ExpectedPayment, ExpenseCategory, Payment, PaymentMethod
+from .selectors import expected_payment_list, expense_list, payment_list
 from .services import (
     AllocationInput,
     expected_payment_cancel,
     expected_payments_sync_for_profession,
+    expense_category_archive,
+    expense_category_create,
+    expense_create,
     one_off_income_create,
     payment_create,
 )
@@ -191,3 +195,168 @@ def seed_profession_payments(*, profession: Profession, stdout: OutputWrapper) -
             )
     payment_total = Payment.objects.filter(profession=profession).count()
     stdout.write(f"Seeded '{profession.name}': {payment_total} payments")
+
+
+# --- Expenses ---------------------------------------------------------------
+
+EXPENSE_CATEGORY_NAMES = (
+    "Informatique",
+    "Publicité",
+    "Matériel",
+    "Local",
+    "Formation",
+    "Frais bancaires",
+)
+ARCHIVED_CATEGORY_NAME = "Formation"
+
+
+@dataclass(frozen=True)
+class SeedExpense:
+    description: str
+    category_name: str
+    amount: Decimal
+    method: PaymentMethod
+    months_ago: int
+    day: int
+
+
+# Spread over the current and the previous fiscal year; days stay below 29.
+SEED_EXPENSES = (
+    SeedExpense(
+        "Abonnement logiciel de partitions",
+        "Informatique",
+        Decimal("15.00"),
+        PaymentMethod.TWINT,
+        months_ago=0,
+        day=2,
+    ),
+    SeedExpense(
+        "Petit matériel de cours",
+        "Matériel",
+        Decimal("24.50"),
+        PaymentMethod.CASH,
+        months_ago=0,
+        day=9,
+    ),
+    SeedExpense(
+        "Loyer salle de cours",
+        "Local",
+        Decimal("480.00"),
+        PaymentMethod.BANK_TRANSFER,
+        months_ago=0,
+        day=1,
+    ),
+    SeedExpense(
+        "Loyer salle de cours",
+        "Local",
+        Decimal("480.00"),
+        PaymentMethod.BANK_TRANSFER,
+        months_ago=1,
+        day=1,
+    ),
+    SeedExpense(
+        "Loyer salle de cours",
+        "Local",
+        Decimal("480.00"),
+        PaymentMethod.BANK_TRANSFER,
+        months_ago=2,
+        day=1,
+    ),
+    SeedExpense(
+        "Flyers de rentrée",
+        "Publicité",
+        Decimal("120.00"),
+        PaymentMethod.BANK_TRANSFER,
+        months_ago=2,
+        day=15,
+    ),
+    SeedExpense(
+        "Annonce en ligne",
+        "Publicité",
+        Decimal("45.00"),
+        PaymentMethod.OTHER,
+        months_ago=3,
+        day=20,
+    ),
+    SeedExpense(
+        "Frais de tenue de compte",
+        "Frais bancaires",
+        Decimal("5.00"),
+        PaymentMethod.OTHER,
+        months_ago=1,
+        day=28,
+    ),
+    SeedExpense(
+        "Pupitre",
+        "Matériel",
+        Decimal("89.90"),
+        PaymentMethod.TWINT,
+        months_ago=5,
+        day=12,
+    ),
+    SeedExpense(
+        "Stage de pédagogie",
+        "Formation",
+        Decimal("350.00"),
+        PaymentMethod.BANK_TRANSFER,
+        months_ago=11,
+        day=6,
+    ),
+    SeedExpense(
+        "Abonnement logiciel de partitions",
+        "Informatique",
+        Decimal("15.00"),
+        PaymentMethod.TWINT,
+        months_ago=12,
+        day=2,
+    ),
+    SeedExpense(
+        "Ordinateur portable",
+        "Informatique",
+        Decimal("1299.00"),
+        PaymentMethod.BANK_TRANSFER,
+        months_ago=13,
+        day=18,
+    ),
+)
+
+
+def _expense_category_get_or_create(
+    *, profession: Profession, name: str
+) -> ExpenseCategory:
+    existing = ExpenseCategory.objects.filter(profession=profession, name=name).first()
+    if existing is not None:
+        return existing
+    return expense_category_create(profession=profession, name=name)
+
+
+@transaction.atomic
+def seed_profession_expenses(*, profession: Profession, stdout: OutputWrapper) -> None:
+    """Create the expense labels and a dozen expenses of a profession.
+
+    Idempotent: a profession that already has expenses is left untouched.
+    """
+    if expense_list(profession=profession).exists():
+        stdout.write(f"Expenses of '{profession.name}' already seeded")
+        return
+    today = timezone.localdate()
+    categories: dict[str, ExpenseCategory] = {}
+    for name in EXPENSE_CATEGORY_NAMES:
+        categories[name] = _expense_category_get_or_create(
+            profession=profession, name=name
+        )
+    for seed_expense in SEED_EXPENSES:
+        month = month_add(month_start(today), -seed_expense.months_ago)
+        paid_on = min(month.replace(day=seed_expense.day), today)
+        expense_create(
+            profession=profession,
+            category=categories[seed_expense.category_name],
+            paid_on=paid_on,
+            amount=seed_expense.amount,
+            method=seed_expense.method,
+            description=TEST_PREFIX + seed_expense.description,
+            notes="",
+        )
+    # An archived label shows how old expenses keep a label no longer offered.
+    expense_category_archive(category=categories[ARCHIVED_CATEGORY_NAME])
+    stdout.write(f"Seeded '{profession.name}': {len(SEED_EXPENSES)} expenses")

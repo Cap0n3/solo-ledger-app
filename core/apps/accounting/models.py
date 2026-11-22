@@ -293,3 +293,87 @@ class PaymentAllocation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.amount} → {self.expected_payment}"
+
+
+class ExpenseCategory(ProfessionOwnedModel):
+    """A label describing what an expense is for (« Informatique », « Publicité »).
+
+    Labels belong to a profession and are managed in the application. A label
+    already carried by expenses is archived rather than deleted: it leaves the
+    expense form but stays on the old expenses.
+    """
+
+    name = models.CharField(_("nom"), max_length=100)
+    is_archived = models.BooleanField(_("archivé"), default=False)
+    created_at = models.DateTimeField(_("créé le"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("label de dépense")
+        verbose_name_plural = _("labels de dépense")
+        ordering = ("is_archived", "name")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("profession", "name"),
+                name="unique_expense_category_name_per_profession",
+                violation_error_message=_("Un label porte déjà ce nom."),
+            ),
+        )
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Expense(ProfessionOwnedModel):
+    """Money actually paid out (« dépense »).
+
+    Always entered by hand, never created from a bank import. An expense
+    belongs to the fiscal year of `paid_on`, the day it was paid.
+    """
+
+    category = models.ForeignKey(
+        ExpenseCategory,
+        on_delete=models.PROTECT,
+        related_name="expenses",
+        verbose_name=_("label"),
+    )
+    paid_on = models.DateField(_("date de paiement"))
+    amount = models.DecimalField(
+        _("montant"),
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    method = models.CharField(
+        _("mode de paiement"), max_length=20, choices=PaymentMethod
+    )
+    description = models.CharField(_("description"), max_length=200)
+    notes = models.TextField(_("notes"), blank=True)
+    created_at = models.DateTimeField(_("créée le"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("dépense")
+        verbose_name_plural = _("dépenses")
+        ordering = ("-paid_on", "-pk")
+
+    def __str__(self) -> str:
+        return f"{self.paid_on:%d.%m.%Y} ({self.amount})"
+
+    @property
+    def fiscal_year(self) -> int:
+        """An expense belongs to the calendar year in which it was paid."""
+        return self.paid_on.year
+
+    def clean(self) -> None:
+        is_category_foreign = (
+            self.category_id is not None
+            and self.category.profession_id != self.profession_id
+        )
+        if is_category_foreign:
+            raise ValidationError(
+                {
+                    "category": ValidationError(
+                        _("Le label n'appartient pas à cette activité."),
+                        code="category_profession_mismatch",
+                    )
+                }
+            )

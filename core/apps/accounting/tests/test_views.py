@@ -4,7 +4,12 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 
-from core.apps.accounting.models import Payment, PaymentMethod
+from core.apps.accounting.models import (
+    Expense,
+    ExpenseCategory,
+    Payment,
+    PaymentMethod,
+)
 from core.apps.accounting.selectors import expected_payment_list
 from core.apps.accounting.services import (
     AllocationInput,
@@ -19,11 +24,16 @@ from core.apps.students.tests.factories import (
     StudentFactory,
 )
 
+from .factories import ExpenseCategoryFactory, ExpenseFactory
+
 pytestmark = pytest.mark.django_db
 
 URL_NAMES = (
     "accounting:ledger_entry_list",
     "accounting:expense_list",
+    "accounting:expense_create",
+    "accounting:expense_category_list",
+    "accounting:expense_category_create",
     "accounting:payment_create",
     "accounting:one_off_income_create",
 )
@@ -336,7 +346,7 @@ def test_ledger_lists_income_of_the_fiscal_year_it_was_received(client):
     response = client.get(reverse("accounting:ledger_entry_list"), {"year": "2026"})
 
     assert response.context["fiscal_year"] == 2026
-    assert response.context["income_total"] == Decimal("370.00")
+    assert response.context["totals"].income == Decimal("370.00")
     assert len(response.context["entries"]) == 2
     assert "[TEST] Cours à la carte" in response.content.decode()
 
@@ -355,8 +365,8 @@ def test_ledger_month_filter_lists_the_income_received_that_month(client):
     entries = response.context["entries"]
     assert [entry.entry_date for entry in entries] == [datetime.date(2026, 10, 5)]
     assert response.context["selected_month"] == datetime.date(2026, 10, 1)
-    assert response.context["income_total"] == PRICE
-    assert response.context["fiscal_year_income_total"] == 2 * PRICE
+    assert response.context["totals"].income == PRICE
+    assert response.context["fiscal_year_totals"].income == 2 * PRICE
 
 
 @pytest.mark.parametrize("month", ["0", "13", "mars", ""])
@@ -372,7 +382,7 @@ def test_ledger_ignores_a_month_that_does_not_exist(client, month):
 
     assert response.context["selected_month"] is None
     assert len(response.context["entries"]) == 2
-    assert response.context["income_total"] == 2 * PRICE
+    assert response.context["totals"].income == 2 * PRICE
 
 
 def test_ledger_settled_month_ignores_the_fiscal_year_and_the_month_received(client):
@@ -410,7 +420,7 @@ def test_ledger_ignores_a_settled_month_outside_the_lesson_years(client, settled
 
     assert response.context["settled_month"] is None
     assert response.context["fiscal_year"] == 2026
-    assert response.context["income_total"] == PRICE
+    assert response.context["totals"].income == PRICE
 
 
 # --- Data separation --------------------------------------------------------
@@ -443,8 +453,8 @@ def test_ledger_month_filter_never_counts_another_professions_income(client):
     )
 
     assert len(response.context["entries"]) == 1
-    assert response.context["income_total"] == PRICE
-    assert response.context["fiscal_year_income_total"] == PRICE
+    assert response.context["totals"].income == PRICE
+    assert response.context["fiscal_year_totals"].income == PRICE
 
 
 def test_ledger_never_shows_another_professions_income(client):
@@ -464,7 +474,7 @@ def test_ledger_never_shows_another_professions_income(client):
 
     response = client.get(reverse("accounting:ledger_entry_list"), {"year": "2026"})
 
-    assert response.context["income_total"] == PRICE
+    assert response.context["totals"].income == PRICE
     assert "[TEST] Foreign voucher" not in response.content.decode()
 
 
@@ -559,3 +569,360 @@ def test_a_posted_month_of_another_student_is_ignored(client):
 
     assert foreign_month.allocations.count() == 0
     assert Payment.objects.get().allocations.count() == 0
+
+
+# --- Expenses ---------------------------------------------------------------
+
+
+def expense_data(category, /, **overrides):
+    data = {
+        "description": "[TEST] Abonnement logiciel",
+        "category": str(category.pk),
+        "paid_on": "2026-10-02",
+        "amount": "15.00",
+        "method": "twint",
+        "notes": "",
+    }
+    data.update(overrides)
+    return data
+
+
+def make_expenses(profession):
+    """Two labels, three expenses of which one in 2025, plus a foreign one."""
+    software = ExpenseCategoryFactory.create(profession=profession, name="Informatique")
+    ads = ExpenseCategoryFactory.create(profession=profession, name="Publicité")
+    ExpenseFactory.create(
+        profession=profession,
+        category=software,
+        paid_on=datetime.date(2026, 10, 2),
+        amount=Decimal("15.00"),
+        description="[TEST] Abonnement logiciel",
+    )
+    ExpenseFactory.create(
+        profession=profession,
+        category=ads,
+        paid_on=datetime.date(2026, 3, 5),
+        amount=Decimal("120.00"),
+        description="[TEST] Flyers",
+    )
+    ExpenseFactory.create(
+        profession=profession,
+        category=ads,
+        paid_on=datetime.date(2025, 11, 5),
+        amount=Decimal("80.00"),
+        description="[TEST] Affiche 2025",
+    )
+    ExpenseFactory.create(
+        paid_on=datetime.date(2026, 10, 2), description="[TEST] Dépense étrangère"
+    )
+    return software, ads
+
+
+def test_expense_list_shows_the_fiscal_year_with_a_total_per_label(client):
+    profession = ProfessionFactory.create()
+    make_expenses(profession)
+    client.force_login(profession.user)
+
+    response = client.get(reverse("accounting:expense_list"), {"year": "2026"})
+
+    content = response.content.decode()
+    assert response.context["nav_section"] == "expenses"
+    assert response.context["fiscal_year_expense_total"] == Decimal("135.00")
+    totals = response.context["category_totals"]
+    assert [(total.category.name, total.total) for total in totals] == [
+        ("Informatique", Decimal("15.00")),
+        ("Publicité", Decimal("120.00")),
+    ]
+    assert "[TEST] Abonnement logiciel" in content
+    assert "[TEST] Flyers" in content
+    assert "[TEST] Affiche 2025" not in content
+    assert "[TEST] Dépense étrangère" not in content
+
+
+def test_expense_list_filters_by_label_and_ignores_a_foreign_one(client):
+    profession = ProfessionFactory.create()
+    _software, ads = make_expenses(profession)
+    foreign_category = ExpenseCategoryFactory.create()
+    client.force_login(profession.user)
+
+    response = client.get(
+        reverse("accounting:expense_list"), {"year": "2026", "category": str(ads.pk)}
+    )
+    ignored = client.get(
+        reverse("accounting:expense_list"),
+        {"year": "2026", "category": str(foreign_category.pk)},
+    )
+
+    content = response.content.decode()
+    assert response.context["selected_category"] == ads
+    assert response.context["expense_total"] == Decimal("120.00")
+    assert "[TEST] Flyers" in content
+    assert "[TEST] Abonnement logiciel" not in content
+    assert ignored.context["selected_category"] is None
+    assert ignored.context["expense_total"] == Decimal("135.00")
+
+
+def test_expense_create_adds_an_expense_to_the_current_profession(client):
+    category = ExpenseCategoryFactory.create()
+    client.force_login(category.profession.user)
+
+    response = client.post(reverse("accounting:expense_create"), expense_data(category))
+
+    assert response.status_code == 302
+    assert response.url == reverse("accounting:expense_list") + "?year=2026"
+    expense = Expense.objects.get()
+    assert expense.profession == category.profession
+    assert expense.category == category
+    assert expense.amount == Decimal("15.00")
+    assert expense.method == PaymentMethod.TWINT
+    assert expense.paid_on == datetime.date(2026, 10, 2)
+
+
+def test_expense_create_without_any_label_points_to_label_creation(client):
+    profession = ProfessionFactory.create()
+    client.force_login(profession.user)
+
+    response = client.get(reverse("accounting:expense_create"))
+
+    assert response.context["has_categories"] is False
+    assert reverse("accounting:expense_category_create") in response.content.decode()
+
+
+@pytest.mark.parametrize("is_foreign", [True, False], ids=["foreign", "archived"])
+def test_expense_create_refuses_a_foreign_or_archived_label_as_a_field_error(
+    client, is_foreign
+):
+    profession = ProfessionFactory.create()
+    ExpenseCategoryFactory.create(profession=profession)
+    if is_foreign:
+        category = ExpenseCategoryFactory.create()
+    else:
+        category = ExpenseCategoryFactory.create(
+            profession=profession, is_archived=True
+        )
+    client.force_login(profession.user)
+
+    response = client.post(reverse("accounting:expense_create"), expense_data(category))
+
+    assert response.status_code == 200
+    assert "category" in response.context["form"].errors
+    assert not Expense.objects.exists()
+
+
+def test_expense_update_keeps_an_archived_label_available(client):
+    expense = ExpenseFactory.create()
+    expense.category.is_archived = True
+    expense.category.save()
+    client.force_login(expense.profession.user)
+    url = reverse("accounting:expense_update", args=[expense.pk])
+
+    page = client.get(url)
+    data = expense_data(expense.category, amount="50.00", description="[TEST] Corrigé")
+    response = client.post(url, data)
+
+    assert list(page.context["form"].fields["category"].queryset) == [expense.category]
+    assert response.status_code == 302
+    expense.refresh_from_db()
+    assert expense.amount == Decimal("50.00")
+    assert expense.description == "[TEST] Corrigé"
+
+
+def test_expense_delete_asks_for_confirmation_then_deletes(client):
+    expense = ExpenseFactory.create(description="[TEST] Jeu de cordes")
+    client.force_login(expense.profession.user)
+    url = reverse("accounting:expense_delete", args=[expense.pk])
+
+    page = client.get(url)
+    assert page.status_code == 200
+    assert "[TEST] Jeu de cordes" in page.content.decode()
+    assert Expense.objects.filter(pk=expense.pk).exists()
+
+    response = client.post(url)
+    assert response.status_code == 302
+    assert response.url == reverse("accounting:expense_list") + "?year=2026"
+    assert not Expense.objects.filter(pk=expense.pk).exists()
+
+
+def test_expense_and_label_pages_return_404_for_another_profession(client):
+    expense = ExpenseFactory.create()
+    category = expense.category
+    client.force_login(ProfessionFactory.create().user)
+
+    get_urls = [
+        reverse("accounting:expense_update", args=[expense.pk]),
+        reverse("accounting:expense_delete", args=[expense.pk]),
+        reverse("accounting:expense_category_update", args=[category.pk]),
+    ]
+    post_urls = [
+        reverse("accounting:expense_delete", args=[expense.pk]),
+        reverse("accounting:expense_category_archive_toggle", args=[category.pk]),
+        reverse("accounting:expense_category_delete", args=[category.pk]),
+    ]
+    for url in get_urls:
+        assert client.get(url).status_code == 404, url
+    for url in post_urls:
+        assert client.post(url).status_code == 404, url
+    assert Expense.objects.filter(pk=expense.pk).exists()
+    category.refresh_from_db()
+    assert category.is_archived is False
+
+
+# --- Expense categories (« labels ») ----------------------------------------
+
+
+def test_expense_category_list_shows_only_the_professions_labels(client):
+    profession = ProfessionFactory.create()
+    make_expenses(profession)
+    ExpenseCategoryFactory.create(name="Label étranger")
+    client.force_login(profession.user)
+
+    response = client.get(reverse("accounting:expense_category_list"))
+
+    content = response.content.decode()
+    items = response.context["items"]
+    assert [(item.category.name, item.expense_count) for item in items] == [
+        ("Informatique", 1),
+        ("Publicité", 2),
+    ]
+    assert "Label étranger" not in content
+    assert response.context["nav_section"] == "expenses"
+
+
+def test_expense_category_create_then_rejects_the_same_name(client):
+    profession = ProfessionFactory.create()
+    client.force_login(profession.user)
+    url = reverse("accounting:expense_category_create")
+
+    created = client.post(url, {"name": "Informatique"})
+    duplicate = client.post(url, {"name": "Informatique"})
+
+    assert created.status_code == 302
+    assert ExpenseCategory.objects.get().profession == profession
+    assert duplicate.status_code == 200
+    assert duplicate.context["form"].errors
+    assert ExpenseCategory.objects.count() == 1
+
+
+def test_expense_category_update_renames_the_label(client):
+    category = ExpenseCategoryFactory.create(name="Informatique")
+    client.force_login(category.profession.user)
+
+    response = client.post(
+        reverse("accounting:expense_category_update", args=[category.pk]),
+        {"name": "Logiciels"},
+    )
+
+    assert response.status_code == 302
+    category.refresh_from_db()
+    assert category.name == "Logiciels"
+
+
+def test_expense_category_archive_toggle_flips_the_flag(client):
+    category = ExpenseCategoryFactory.create()
+    client.force_login(category.profession.user)
+    url = reverse("accounting:expense_category_archive_toggle", args=[category.pk])
+
+    client.post(url)
+    category.refresh_from_db()
+    assert category.is_archived is True
+
+    client.post(url)
+    category.refresh_from_db()
+    assert category.is_archived is False
+
+
+def test_expense_category_delete_is_refused_once_used(client):
+    expense = ExpenseFactory.create()
+    unused = ExpenseCategoryFactory.create(profession=expense.profession)
+    client.force_login(expense.profession.user)
+
+    refused = client.post(
+        reverse("accounting:expense_category_delete", args=[expense.category.pk]),
+        follow=True,
+    )
+    client.post(reverse("accounting:expense_category_delete", args=[unused.pk]))
+
+    assert "archivez-le plutôt" in refused.content.decode()
+    assert ExpenseCategory.objects.filter(pk=expense.category.pk).exists()
+    assert not ExpenseCategory.objects.filter(pk=unused.pk).exists()
+
+
+# --- Ledger with expenses ---------------------------------------------------
+
+
+def test_ledger_mixes_expenses_with_income_and_shows_the_balance(client):
+    student = make_student()
+    profession = student.profession
+    make_payment(student, received_on=datetime.date(2026, 10, 1))
+    ExpenseFactory.create(
+        profession=profession,
+        paid_on=datetime.date(2026, 10, 15),
+        amount=Decimal("45.00"),
+        description="[TEST] Abonnement logiciel",
+    )
+    ExpenseFactory.create(
+        profession=profession,
+        paid_on=datetime.date(2026, 11, 3),
+        amount=Decimal("500.00"),
+        description="[TEST] Ampli",
+    )
+    ExpenseFactory.create(
+        paid_on=datetime.date(2026, 10, 2), description="[TEST] Autre"
+    )
+    client.force_login(profession.user)
+
+    year = client.get(reverse("accounting:ledger_entry_list"), {"year": "2026"})
+    october = client.get(
+        reverse("accounting:ledger_entry_list"), {"year": "2026", "month": "10"}
+    )
+
+    content = year.content.decode()
+    assert [entry.kind.value for entry in year.context["entries"]] == [
+        "expense",
+        "expense",
+        "income",
+    ]
+    assert year.context["totals"].income == Decimal("280.00")
+    assert year.context["totals"].expenses == Decimal("545.00")
+    assert year.context["totals"].balance == Decimal("-265.00")
+    assert "[TEST] Abonnement logiciel" in content
+    assert "[TEST] Autre" not in content
+    assert "-265.00 CHF" in content
+    assert october.context["totals"].expenses == Decimal("45.00")
+    assert october.context["totals"].balance == Decimal("235.00")
+    assert october.context["fiscal_year_totals"].balance == Decimal("-265.00")
+    assert len(october.context["entries"]) == 2
+
+
+def test_ledger_type_switch_keeps_one_kind_and_leaves_the_totals_alone(client):
+    student = make_student()
+    profession = student.profession
+    make_payment(student, received_on=datetime.date(2026, 10, 1))
+    ExpenseFactory.create(
+        profession=profession,
+        paid_on=datetime.date(2026, 10, 15),
+        amount=Decimal("45.00"),
+        description="[TEST] Abonnement logiciel",
+    )
+    client.force_login(profession.user)
+    url = reverse("accounting:ledger_entry_list")
+
+    expenses = client.get(url, {"year": "2026", "month": "10", "type": "expense"})
+    income = client.get(url, {"year": "2026", "type": "income"})
+    unknown = client.get(url, {"year": "2026", "type": "refund"})
+    settled = client.get(url, {"settled": "2026-10", "type": "expense"})
+
+    content = expenses.content.decode()
+    assert [entry.kind.value for entry in expenses.context["entries"]] == ["expense"]
+    assert expenses.context["selected_kind"] == "expense"
+    assert expenses.context["totals"].income == PRICE
+    assert expenses.context["totals"].balance == PRICE - Decimal("45.00")
+    assert "Dépenses en octobre 2026" in content
+    assert 'href="?year=2026&amp;month=10&amp;type=income"' in content
+    assert 'href="?year=2026&amp;month=10"' in content
+    assert [entry.kind.value for entry in income.context["entries"]] == ["income"]
+    assert "Recettes de 2026" in income.content.decode()
+    assert unknown.context["selected_kind"] == ""
+    assert len(unknown.context["entries"]) == 2
+    assert settled.context["selected_kind"] == ""
+    assert "aria-current" not in settled.content.decode()

@@ -9,6 +9,8 @@ from factory.django import DjangoModelFactory
 
 from core.apps.accounting.models import (
     ExpectedPayment,
+    Expense,
+    ExpenseCategory,
     Payment,
     PaymentAllocation,
     PaymentMethod,
@@ -74,3 +76,25 @@ class PaymentAllocationFactory(DjangoModelFactory[PaymentAllocation]):
     payment = factory.SubFactory(PaymentFactory)
     expected_payment = factory.SubFactory(ExpectedPaymentFactory)
     amount = Decimal("280.00")
+
+
+class ExpenseCategoryFactory(DjangoModelFactory[ExpenseCategory]):
+    class Meta:
+        model = ExpenseCategory
+
+    profession = factory.SubFactory(ProfessionFactory)
+    name = factory.Sequence(lambda n: f"Label {n}")
+
+
+class ExpenseFactory(DjangoModelFactory[Expense]):
+    class Meta:
+        model = Expense
+
+    profession = factory.SubFactory(ProfessionFactory)
+    category = factory.SubFactory(
+        ExpenseCategoryFactory, profession=factory.SelfAttribute("..profession")
+    )
+    paid_on = datetime.date(2026, 10, 2)
+    amount = Decimal("45.00")
+    method = PaymentMethod.TWINT
+    description = "[TEST] Software subscription"

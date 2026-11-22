@@ -61,7 +61,7 @@ core/                  # Python package: settings module is core.config.settings
 ├── apps/              # one Django app per business domain
 │   ├── accounts/      # User, Profession, LessonYear (profession settings), data-separation helpers, seed command
 │   ├── students/      # Plan, Payer, Student, PlanAssignment
-│   ├── accounting/
+│   ├── accounting/    # ExpectedPayment, Payment, PaymentAllocation, ExpenseCategory, Expense
 │   ├── bank_imports/
 │   └── reports/       # dashboard, statistics, income statement
 ├── utils/             # shared helpers that are not an app (months, form fields)
@@ -148,6 +148,8 @@ Always use these names. Do not invent synonyms.
 | mode de paiement             | `PaymentMethod`        |
 | dépense                      | `Expense`              |
 | label de dépense             | `ExpenseCategory`      |
+| label archivé                | `ExpenseCategory.is_archived` |
+| date de paiement (dépense)   | `paid_on` (fixes the fiscal year of an `Expense`) |
 | relevé bancaire              | `BankStatement`        |
 | transaction bancaire         | `BankTransaction`      |
 | rapprochement                | `Reconciliation` / `match` |

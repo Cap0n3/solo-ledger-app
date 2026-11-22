@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% load i18n money %}
+
+{% block page_actions %}
+  <a class="btn btn-primary"
+     href="{% url 'accounting:expense_create' %}">{% translate "Saisir une dépense" %}</a>
+  <a class="btn btn-outline-primary"
+     href="{% url 'accounting:expense_category_list' %}">{% translate "Gérer les labels" %}</a>
+{% endblock page_actions %}
+{% block content %}
+  {% if not has_categories %}
+    <div class="alert alert-info" role="alert">
+      {% translate "Commencez par créer vos labels de dépense, par exemple « Informatique » ou « Publicité »." %}
+      <a class="alert-link"
+         href="{% url 'accounting:expense_category_create' %}">{% translate "Créer un label" %}</a>
+    </div>
+  {% endif %}
+  <div class="card mb-4">
+    <div class="card-header fw-semibold">
+      {% blocktranslate trimmed %}
+        Par label en {{ fiscal_year }}
+      {% endblocktranslate %}
+    </div>
+    {% if category_totals %}
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th scope="col">{% translate "Label" %}</th>
+              <th scope="col" class="text-end">{% translate "Dépenses" %}</th>
+              <th scope="col" class="text-end">{% translate "Total" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for total in category_totals %}
+              <tr>
+                <td>
+                  <a class="text-decoration-none"
+                     href="?year={{ fiscal_year }}&amp;category={{ total.category.pk }}">{{ total.category.name }}</a>
+                  {% if total.category.is_archived %}
+                    <span class="badge text-bg-secondary">{% translate "Archivé" %}</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">{{ total.expense_count }}</td>
+                <td class="text-end">{{ total.total|chf }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot class="table-light">
+            <tr>
+              <th scope="row" colspan="2">
+                {% blocktranslate trimmed %}
+                  Total des dépenses {{ fiscal_year }}
+                {% endblocktranslate %}
+              </th>
+              <th class="text-end">{{ fiscal_year_expense_total|chf }}</th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body text-secondary">
+        {% blocktranslate trimmed %}
+          Aucune dépense enregistrée pour {{ fiscal_year }}.
+        {% endblocktranslate %}
+      </div>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+        <label class="fw-semibold mb-0" for="fiscal-year">{% translate "Année fiscale" %}</label>
+        <select id="fiscal-year"
+                name="year"
+                class="form-select form-select-sm w-auto"
+                onchange="this.form.submit()">
+          {% for year in fiscal_years %}
+            <option value="{{ year }}" {% if year == fiscal_year %}selected{% endif %}>{{ year }}</option>
+          {% endfor %}
+        </select>
+        <label class="fw-semibold mb-0 ms-2" for="category">{% translate "Label" %}</label>
+        <select id="category"
+                name="category"
+                class="form-select form-select-sm w-auto"
+                onchange="this.form.submit()">
+          <option value="">{% translate "Tous les labels" %}</option>
+          {% for category in categories %}
+            <option value="{{ category.pk }}"
+                    {% if category == selected_category %}selected{% endif %}>
+              {{ category.name }}{% if category.is_archived %} ({% translate "archivé" %}){% endif %}
+            </option>
+          {% endfor %}
+        </select>
+        <noscript>
+          <button type="submit" class="btn btn-outline-secondary btn-sm">{% translate "Afficher" %}</button>
+        </noscript>
+      </form>
+      <div class="text-end">
+        <span class="text-secondary">{% translate "Total des dépenses :" %}</span>
+        <span class="fw-semibold">{{ expense_total|chf }}</span>
+        {% if selected_category %}
+          <div class="small text-secondary">
+            {% blocktranslate trimmed with total=fiscal_year_expense_total|chf %}
+              Tous labels confondus : {{ total }}
+            {% endblocktranslate %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+    {% if expenses %}
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th scope="col">{% translate "Payée le" %}</th>
+              <th scope="col">{% translate "Description" %}</th>
+              <th scope="col">{% translate "Label" %}</th>
+              <th scope="col">{% translate "Mode" %}</th>
+              <th scope="col" class="text-end">{% translate "Montant" %}</th>
+              <th scope="col" class="text-end">{% translate "Actions" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for expense in expenses %}
+              <tr>
+                <td class="text-nowrap">{{ expense.paid_on|date:"d.m.Y" }}</td>
+                <td>
+                  {{ expense.description }}
+                  {% if expense.notes %}<div class="small text-secondary">{{ expense.notes }}</div>{% endif %}
+                </td>
+                <td>{{ expense.category.name }}</td>
+                <td>{{ expense.get_method_display }}</td>
+                <td class="text-end text-nowrap fw-semibold">{{ expense.amount|chf }}</td>
+                <td class="text-end text-nowrap">
+                  <a class="btn btn-outline-secondary btn-sm"
+                     href="{% url 'accounting:expense_update' expense.pk %}">{% translate "Modifier" %}</a>
+                  <a class="btn btn-outline-danger btn-sm"
+                     href="{% url 'accounting:expense_delete' expense.pk %}">{% translate "Supprimer" %}</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body text-secondary">
+        {% if selected_category %}
+          {% blocktranslate trimmed with label=selected_category.name %}
+            Aucune dépense « {{ label }} » en {{ fiscal_year }}.
+          {% endblocktranslate %}
+        {% else %}
+          {% blocktranslate trimmed %}
+            Aucune dépense enregistrée pour {{ fiscal_year }}.
+          {% endblocktranslate %}
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

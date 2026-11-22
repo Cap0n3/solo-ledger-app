@@ -11,8 +11,8 @@ from core.apps.accounts.models import Profession
 from core.apps.students.models import Payer, Student
 from core.apps.students.selectors import payer_list, student_list
 
-from .models import ExpectedPayment, Payment, PaymentMethod
-from .selectors import AllocatableMonth
+from .models import ExpectedPayment, Expense, ExpenseCategory, Payment, PaymentMethod
+from .selectors import AllocatableMonth, expense_category_choice_list
 from .services import AllocationInput
 
 MINIMUM_AMOUNT = Decimal("0.01")
@@ -246,3 +246,75 @@ class ExpectedPaymentCancelForm(forms.Form):
 
 class ExpectedPaymentAmountForm(forms.Form):
     amount = _amount_field(label=_("Montant attendu (CHF)"), min_value=Decimal("0"))
+
+
+class ExpenseCategoryForm(forms.Form):
+    """A label of expense (« Informatique », « Publicité »)."""
+
+    name = forms.CharField(
+        label=_("Nom du label"),
+        max_length=100,
+        help_text=_("Par exemple « Informatique », « Publicité » ou « Matériel »."),
+        widget=forms.TextInput(attrs={"class": "form-control", "autofocus": True}),
+    )
+
+    @classmethod
+    def for_category(cls, category: ExpenseCategory) -> Self:
+        return cls(initial={"name": category.name})
+
+
+class ExpenseForm(forms.Form):
+    """An expense: what for, under which label, when it was paid, how much, how."""
+
+    description = forms.CharField(
+        label=_("Description"),
+        max_length=200,
+        help_text=_("Par exemple « Abonnement logiciel » ou « Jeu de cordes »."),
+        widget=forms.TextInput(attrs={"class": "form-control", "autofocus": True}),
+    )
+    category = forms.ModelChoiceField(
+        queryset=ExpenseCategory.objects.none(),
+        label=_("Label"),
+        empty_label=_("Choisir un label"),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    paid_on = _date_field(label=_("Date de paiement"))
+    amount = _amount_field(label=_("Montant (CHF)"))
+    method = _method_field()
+    notes = _notes_field()
+
+    @classmethod
+    def for_profession(
+        cls,
+        profession: Profession,
+        *,
+        data: QueryDict | None = None,
+        initial: dict[str, object] | None = None,
+        current_category: ExpenseCategory | None = None,
+    ) -> Self:
+        """A form offering the profession's active labels, plus the label the
+        expense being edited already carries."""
+        form = cls(data=data, initial=initial)
+        category_field = form.fields["category"]
+        if isinstance(category_field, forms.ModelChoiceField):
+            category_field.queryset = expense_category_choice_list(
+                profession=profession, include=current_category
+            )
+        return form
+
+    @classmethod
+    def for_expense(cls, expense: Expense) -> Self:
+        initial: dict[str, object] = {
+            "description": expense.description,
+            "category": expense.category,
+            "paid_on": expense.paid_on,
+            "amount": expense.amount,
+            "method": expense.method,
+            "notes": expense.notes,
+        }
+        return cls.for_profession(
+            expense.profession, initial=initial, current_category=expense.category
+        )
+
+    def clean_method(self) -> PaymentMethod:
+        return PaymentMethod(self.cleaned_data["method"])
