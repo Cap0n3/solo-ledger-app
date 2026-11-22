@@ -98,6 +98,12 @@ mypy : Django passe toujours un `HttpRequest`, ils ne servent jamais à un `isin
 Deux context processors complètent chaque page : `current_profession` pour l'en-tête de la
 barre latérale, `navigation` qui déduit `nav_section` de l'URL résolue pour surligner le menu.
 
+La page d'aide (`accounts:help`, gabarit `accounts/help.html`) est statique et n'affiche
+aucune donnée de l'utilisateur : sa vue exige seulement une connexion. Ses sections portent
+comme identifiant le nom de la rubrique de menu, si bien que le lien « Aide » du bas de la
+barre latérale, suivi de `#<nav_section>`, ouvre la section de la page courante. Ajouter une
+rubrique au menu demande donc d'ajouter la section du même nom à la page d'aide.
+
 ## Séparation des données
 
 C'est la contrainte la plus importante du projet : un utilisateur ne voit jamais les données

@@ -16,6 +16,7 @@ pytestmark = pytest.mark.django_db
         ("accounting:expense_list", "expenses"),
         ("accounting:ledger_entry_list", "accounting"),
         ("accounts:settings", "settings"),
+        ("accounts:help", "help"),
     ],
 )
 def test_nav_section_follows_the_current_page(client, url_name, section):

@@ -1,7 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
@@ -200,3 +201,13 @@ def lesson_year_update_view(
         "form": form,
     }
     return render(request, "accounts/lesson_year_form.html", context)
+
+
+@login_required
+def help_view(request: HttpRequest) -> HttpResponse:
+    """Static help page; it shows no business data, so it needs no profession."""
+    context = {
+        "page_title": _("Aide"),
+        "page_subtitle": _("Le fonctionnement de l'application, par l'exemple"),
+    }
+    return render(request, "accounts/help.html", context)

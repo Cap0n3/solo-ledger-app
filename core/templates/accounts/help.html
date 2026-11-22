@@ -1,0 +1,648 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% comment %}
+  Section ids are the `nav_section` names, so the sidebar link can open the
+  section matching the current page. Every notion comes with a concrete example,
+  with made-up names and amounts. French punctuation (« » : ; ? !) is written
+  with non-breaking spaces so it never wraps onto a line of its own.
+{% endcomment %}
+{% block content %}
+  <div class="row g-4 align-items-start">
+    <div class="col-lg-3">
+      <nav class="card help-toc" aria-label="{% translate 'Sommaire' %}">
+        <div class="card-header fw-semibold">{% translate "Sommaire" %}</div>
+        <div class="list-group list-group-flush">
+          <a class="list-group-item list-group-item-action"
+             href="#getting-started">{% translate "Premiers pas" %}</a>
+          <a class="list-group-item list-group-item-action" href="#students">{% translate "Élèves" %}</a>
+          <a class="list-group-item list-group-item-action" href="#payers">{% translate "Payeurs" %}</a>
+          <a class="list-group-item list-group-item-action" href="#plans">{% translate "Formules" %}</a>
+          <a class="list-group-item list-group-item-action"
+             href="#expected-payments">{% translate "Paiements attendus" %}</a>
+          <a class="list-group-item list-group-item-action"
+             href="#accounting">{% translate "Comptabilité" %}</a>
+          <a class="list-group-item list-group-item-action" href="#settings">{% translate "Paramètres" %}</a>
+        </div>
+      </nav>
+    </div>
+    <div class="col-lg-9">
+      <section id="getting-started" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Premiers pas" %}</h2>
+        <div class="card-body">
+          <p>
+            {% blocktranslate trimmed %}
+              L'application suit vos élèves et l'argent de leurs cours. Pour démarrer, suivez ces
+              quatre étapes dans l'ordre :
+            {% endblocktranslate %}
+          </p>
+          <ol>
+            <li>
+              {% blocktranslate trimmed %}
+                dans <strong>Paramètres</strong>, créez votre année de cours ;
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                dans <strong>Formules</strong>, créez vos formules et leurs tarifs ;
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                dans <strong>Élèves</strong>, ajoutez vos élèves et donnez une formule à chacun ;
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                dans <strong>Comptabilité</strong>, saisissez les paiements que vous recevez.
+              {% endblocktranslate %}
+            </li>
+          </ol>
+          <p>
+            {% blocktranslate trimmed %}
+              Dès qu'un élève a une formule mensuelle, l'application sait ce qu'il doit chaque mois. Elle
+              vous montre ensuite qui a payé et qui est en retard.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous donnez des cours de septembre à juillet. Vous créez l'année de cours « septembre
+                2026 à juillet 2027 », puis la formule « Hebdomadaire » à 280 CHF par mois. Vous ajoutez
+                Julien, qui commence en septembre, avec cette formule. L'application attend alors 280
+                CHF de Julien chaque mois, de septembre à juillet. Quand son virement de septembre
+                arrive, vous le saisissez et septembre passe à « Payé ».
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="students" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Élèves" %}</h2>
+        <div class="card-body">
+          <h3 class="h6 fw-semibold">{% translate "Les dates de début et de fin" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              La date de début des cours fixe le premier mois dû, la date de fin le dernier. Un mois
+              commencé est dû en entier, car l'application ne calcule pas de prorata.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Lina commence le 12 octobre 2026. Son premier mois dû est octobre, en entier. Elle
+                arrête le 20 mars 2027. Mars est son dernier mois dû, et rien n'est attendu à partir
+                d'avril.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Quand un élève arrête" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un élève ne se supprime pas. Quand il arrête, saisissez sa date de fin et passez son
+              statut à « Terminé ». Il quitte la liste habituelle mais reste consultable en changeant le
+              filtre de statut, et ses paiements restent dans la comptabilité.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Théo arrête fin juin. Vous saisissez le 30 juin comme date de fin et le statut
+                « Terminé ». Juillet n'est plus attendu. L'an prochain, vous retrouverez encore tout ce
+                que Théo a payé.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Les pauses" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Une pause est une période sans cours, par exemple après une blessure ou pendant un long
+              voyage. Un mois entièrement couvert par la pause n'est pas dû. Un mois seulement entamé
+              reste dû en entier. Si vous ne connaissez pas encore la date de reprise, laissez la fin
+              vide. L'élève apparaît alors « En pause » jusqu'à ce que vous la saisissiez.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Emma se casse le poignet et s'arrête du 15 janvier au 10 mars. Février est entièrement
+                dans la pause, il n'est donc pas dû. Janvier et mars ne sont couverts qu'en partie et
+                restent dus en entier.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Le nom de référence pour les paiements" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              C'est le nom qui figure sur les virements, quand ce n'est pas celui de l'élève. Laissez
+              ce champ vide si l'élève paie sous son propre nom. L'application s'en servira pour
+              reconnaître les virements lors de l'import des relevés bancaires.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Les cours de Lina sont payés depuis le compte de son père, Karim Benali. Sur la fiche de
+                Lina, saisissez « Karim Benali » comme nom de référence. Comme le père ne paie que pour
+                Lina, il n'a pas besoin d'une fiche payeur.
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="payers" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Payeurs" %}</h2>
+        <div class="card-body">
+          <h3 class="h6 fw-semibold">{% translate "À quoi sert un payeur" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un payeur est une personne qui règle les cours de plusieurs élèves, ou une formule
+              famille. Sa fiche regroupe ces élèves et porte le nom qui figure sur les virements. La
+              liste des payeurs ne contient donc pas tous ceux qui vous paient. Un élève qui paie ses
+              propres cours n'a pas besoin d'une fiche payeur.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Julien prend des cours et les paie lui-même. Il n'a pas de fiche payeur. Sa fiche élève
+                suffit, et le champ « Payeur » y reste vide.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Une personne paie pour plusieurs élèves" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Commencez par créer une fiche élève pour chaque personne qui prend des cours. Créez
+              ensuite la fiche payeur, puis choisissez ce payeur dans le champ « Payeur » de chaque
+              fiche élève. Chaque élève garde sa propre formule et ses propres paiements. Le payeur
+              peut être lui-même élève ; il a alors deux fiches, une fiche élève et une fiche payeur.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p>
+              {% blocktranslate trimmed %}
+                Nadia Pittet et sa fille Inès prennent toutes les deux des cours, et Nadia paie les deux
+                factures. Procédez dans cet ordre :
+              {% endblocktranslate %}
+            </p>
+            <ol>
+              <li>
+                {% blocktranslate trimmed %}
+                  créez d'abord une fiche élève pour Nadia et une fiche élève pour Inès ;
+                {% endblocktranslate %}
+              </li>
+              <li>
+                {% blocktranslate trimmed %}
+                  créez ensuite une fiche payeur « Nadia Pittet » ;
+                {% endblocktranslate %}
+              </li>
+              <li>
+                {% blocktranslate trimmed %}
+                  sur la fiche élève de Nadia, puis sur celle d'Inès, choisissez « Nadia Pittet » dans
+                  le champ « Payeur ».
+                {% endblocktranslate %}
+              </li>
+            </ol>
+            <p>
+              {% blocktranslate trimmed %}
+                Nadia a donc deux fiches. Elle a une fiche élève parce qu'elle prend des cours, et une
+                fiche payeur parce qu'elle paie pour deux élèves. L'application attend deux paiements
+                par mois, un pour Nadia et un pour Inès.
+              {% endblocktranslate %}
+            </p>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Autre cas, celui de Paul Jaquet, qui ne prend pas de cours mais paie ceux de ses deux
+                fils. Créez une fiche élève pour chacun de ses fils, puis une fiche payeur « Paul
+                Jaquet », et choisissez ce payeur sur les deux fiches élèves. Paul n'a pas de fiche
+                élève.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "La formule famille" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Une formule famille est une formule mensuelle donnée au payeur plutôt qu'à un élève. Elle
+              couvre tous les élèves rattachés, et l'application attend un seul montant par mois pour
+              toute la famille. Elle s'attribue sur la fiche du payeur, et ses paiements se saisissent
+              au nom du payeur.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Paola et Luca Fontana et leur fille Emma prennent des cours et veulent une seule facture.
+                Créez d'abord une fiche élève pour chacun des trois, sans leur donner de formule. Créez
+                ensuite une fiche payeur « Famille Fontana » et choisissez ce payeur sur les trois
+                fiches élèves. Enfin, sur la fiche du payeur, attribuez la formule « Famille » à
+                420 CHF. L'application attend 420 CHF par mois de la famille Fontana, et rien de chaque
+                élève.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <p>
+            {% blocktranslate trimmed %}
+              Trois règles à connaître sur la formule famille :
+            {% endblocktranslate %}
+          </p>
+          <ul>
+            <li>
+              {% blocktranslate trimmed %}
+                <strong>La famille peut payer en plusieurs fois.</strong> Les Fontana versent 210 CHF le
+                3 octobre, puis 210 CHF le 8. Octobre est « Partiellement payé » après le premier
+                versement, puis « Payé » après le second.
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                <strong>La pause d'un élève ne change rien.</strong> Quand Emma Fontana est en pause en
+                février, les 420 CHF de février restent attendus. Quand toute la famille arrête, cliquez
+                sur « Terminer » dans la formule famille, sur la fiche du payeur.
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                <strong>Une formule individuelle s'ajoute à la formule famille.</strong> Si Emma suit en
+                plus une formule à 160 CHF, l'application attend 420 CHF de la famille et 160 CHF
+                d'Emma, soit deux paiements distincts.
+              {% endblocktranslate %}
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section id="plans" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Formules" %}</h2>
+        <div class="card-body">
+          <h3 class="h6 fw-semibold">{% translate "Formule mensuelle ou à la carte" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Avec une formule <strong>mensuelle</strong>, l'élève doit le même montant chaque mois.
+              Avec une formule <strong>à la carte</strong>, le prix est fixé par cours. Rien n'est
+              attendu d'avance, et chaque paiement se saisit comme une recette ponctuelle.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Julien a la formule « Hebdomadaire » à 280 CHF par mois. Il doit donc 280 CHF chaque
+                mois. Marc a la formule « À la carte » à 90 CHF par cours et ne doit rien d'avance.
+                Quand il paie deux cours, vous saisissez une recette ponctuelle de 180 CHF.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Changer la formule d'un élève" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Sur la fiche de l'élève, cliquez sur « Changer de formule » et choisissez le mois à
+              partir duquel elle s'applique. Un changement prend toujours effet au début d'un mois.
+              Les mois déjà payés ne sont pas modifiés, et la fiche garde l'historique des formules.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Julien passe de l'hebdomadaire à 280 CHF au bimensuel à 160 CHF à partir de janvier.
+                Décembre reste à 280 CHF ; janvier et les mois suivants passent à 160 CHF.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Changer un tarif" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Modifier le prix d'une formule ne change ni les montants déjà attendus ni les paiements
+              déjà saisis. Pour augmenter un tarif, créez plutôt une nouvelle formule et donnez-la aux
+              élèves concernés à partir du mois voulu.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Votre tarif hebdomadaire passe de 280 à 300 CHF en septembre 2027. Créez une formule
+                « Hebdomadaire 2027 » à 300 CHF, et changez la formule de vos élèves à partir de
+                septembre 2027. Tout ce qui précède reste à 280 CHF.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Archiver une formule" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Une formule que vous ne proposez plus s'archive. Les élèves qui l'ont déjà la gardent,
+              mais elle n'apparaît plus dans la liste quand vous attribuez une formule. Seule une
+              formule jamais attribuée peut être supprimée.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Votre ancienne formule à 260 CHF n'est plus utilisée que par deux élèves de longue date.
+                Si vous l'archivez, ces deux élèves continuent de devoir 260 CHF par mois, et vous ne
+                risquez plus de la donner par erreur à un nouvel élève.
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="expected-payments" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Paiements attendus" %}</h2>
+        <div class="card-body">
+          <h3 class="h6 fw-semibold">{% translate "D'où ils viennent" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un paiement attendu est le montant qu'un élève doit pour un mois. Vous ne les saisissez
+              jamais. L'application les crée à partir de la formule, des dates de l'élève, de ses pauses
+              et de l'année de cours. Ils s'affichent mois par mois sur la fiche de l'élève.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                L'année de cours va de septembre 2026 à juillet 2027. Julien commence en novembre avec
+                une formule à 280 CHF. L'application crée neuf paiements attendus de 280 CHF, de
+                novembre à juillet.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Le statut d'un mois" %}</h3>
+          <ul>
+            <li>
+              {% blocktranslate trimmed %}
+                <strong>Impayé.</strong> Rien n'est reçu, et le jour limite de paiement n'est pas encore
+                passé.
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                <strong>En retard.</strong> Rien n'est reçu, et le jour limite est passé.
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                <strong>Partiellement payé.</strong> Une partie seulement du montant est reçue.
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                <strong>Payé.</strong> Tout le montant est reçu. La mention « payé en retard » s'ajoute
+                si le paiement est arrivé après le jour limite.
+              {% endblocktranslate %}
+            </li>
+            <li>
+              {% blocktranslate trimmed %}
+                <strong>Annulé.</strong> Vous avez décidé que ce mois n'est pas dû.
+              {% endblocktranslate %}
+            </li>
+          </ul>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Le jour limite est fixé au 10. Le 5 octobre, le mois d'octobre de Julien est « Impayé ».
+                Le 11 octobre, toujours sans paiement, il passe « En retard ». Son virement arrive le 14
+                et octobre devient « Payé », avec la mention « payé en retard ».
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Annuler un mois" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Si un mois n'est exceptionnellement pas dû, cliquez sur « Annuler » en face de ce mois,
+              sur la fiche de l'élève. Vous pouvez noter un motif. Le mois reste visible avec le statut
+              « Annulé », et « Rétablir » le remet en place en cas d'erreur.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Lina est hospitalisée tout le mois de mars et vous décidez de ne pas lui facturer ce
+                mois. Sur sa fiche, vous annulez mars avec le motif « hospitalisation ». Son prochain
+                paiement réglera avril, pas mars.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Modifier le montant d'un mois" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Le bouton « Montant », en face d'un mois, change le montant attendu pour ce mois
+              seulement. Un crayon signale ensuite que le montant a été modifié à la main.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous avez annulé un cours de Julien en décembre et lui accordez 70 CHF de réduction.
+                Vous passez le montant attendu de décembre de 280 à 210 CHF. Les autres mois restent à
+                280 CHF.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Les mois conservés alors qu'ils ne sont plus dus" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Quand une date de fin, une pause ou une formule change, l'application retire les mois qui
+              ne sont plus dus. Elle ne retire jamais un mois déjà payé, annulé ou modifié à la main.
+              Elle le garde, vous le signale sur la fiche et vous laisse décider.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Théo a payé juillet d'avance, puis annonce qu'il arrête fin juin. Juillet n'est plus dû,
+                mais comme il est payé, l'application le conserve et le signale. À vous de voir si vous
+                remboursez Théo, auquel cas vous supprimez le paiement, ou si vous laissez les choses en
+                l'état.
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="accounting" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Comptabilité" %}</h2>
+        <div class="card-body">
+          <h3 class="h6 fw-semibold">{% translate "Ce que contient la comptabilité" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              La comptabilité liste uniquement l'argent réellement reçu. Un montant attendu n'y figure
+              jamais tant qu'il n'est pas payé.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Julien doit 280 CHF pour octobre mais n'a encore rien versé, et la comptabilité ne
+                montre rien. Son virement arrive le 14 octobre et vous le saisissez. Une ligne de 280
+                CHF apparaît alors à cette date.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Saisir un paiement" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Cliquez sur « Saisir un paiement », choisissez l'élève (ou le payeur, pour une formule
+              famille), puis indiquez la date de réception, le montant et le mode de paiement.
+              L'application propose alors les mois que ce paiement règle, en commençant par le plus
+              ancien mois impayé de l'année de cours. Vous pouvez corriger la proposition avant
+              d'enregistrer.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Julien n'a payé ni octobre ni novembre. Le 20 novembre, il verse 280 CHF. L'application
+                propose de régler octobre, et novembre reste dû. S'il verse 560 CHF, elle propose de
+                régler octobre et novembre.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Paiement partiel et avoir" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un paiement plus petit que le montant du mois le règle en partie. À l'inverse, la part
+              d'un paiement qui ne règle aucun mois devient un <strong>avoir non attribué</strong>. Il
+              reste visible sur la fiche, et « Attribuer » permet de l'utiliser plus tard.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Julien verse 200 CHF pour un mois à 280 CHF. Le mois est « Partiellement payé » et il
+                reste 80 CHF dus. Lina, qui est à jour, verse 300 CHF pour un mois à 280 CHF. Le mois
+                est « Payé », et 20 CHF restent en avoir.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Les arriérés" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un arriéré est un mois non réglé d'une année de cours précédente. Il s'affiche à part sur
+              la fiche de l'élève. L'application ne propose jamais d'elle-même de régler un arriéré.
+              C'est vous qui choisissez d'y attribuer un paiement.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Julien n'a jamais payé juin 2026. À la rentrée, juin 2026 apparaît dans les arriérés de
+                sa fiche. Son virement d'octobre est proposé pour octobre. S'il vous dit que ce
+                virement règle juin, attribuez-le à juin avant d'enregistrer.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Les recettes ponctuelles" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Une recette ponctuelle est de l'argent reçu qui ne règle aucun mois, comme un cours à la
+              carte ou un bon cadeau. Elle porte un libellé libre et peut être rattachée à un élève,
+              sans que ce soit obligatoire. L'application ne compte pas les cours utilisés sur un bon.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                La tante d'Emma lui offre un bon cadeau de cinq cours et vous verse 400 CHF. Cliquez sur
+                « Saisir une recette ponctuelle », indiquez 400 CHF et le libellé « Bon cadeau 5 cours ».
+                Si Emma n'a pas encore de fiche, laissez l'élève vide.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Année de cours et année fiscale" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Ce sont deux périodes différentes. L'<strong>année de cours</strong> sert à savoir ce que
+              chaque élève doit, mois par mois. L'<strong>année fiscale</strong>, du 1er janvier au 31
+              décembre, sert à votre comptabilité. Une recette compte dans l'année où vous l'avez reçue,
+              quel que soit le mois qu'elle règle.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Julien paie janvier 2027 en avance, le 28 décembre 2026. Son mois de janvier 2027 est
+                bien « Payé », mais ces 280 CHF comptent dans vos recettes de 2026.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Corriger une erreur de saisie" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un paiement peut être modifié ou supprimé depuis la comptabilité. Le supprimer libère les
+              mois qu'il réglait, qui redeviennent dus.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous avez saisi par erreur le virement de Julien sur la fiche de Lina. Supprimez ce
+                paiement et le mois de Lina redevient impayé. Saisissez-le ensuite pour Julien.
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="settings" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Paramètres" %}</h2>
+        <div class="card-body">
+          <h3 class="h6 fw-semibold">{% translate "L'année de cours" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Une année de cours va du premier au dernier mois que vous facturez. Sans année de cours,
+              l'application ne crée aucun paiement attendu. Pensez à créer la suivante avant la
+              rentrée.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous donnez des cours de septembre 2026 à juillet 2027, sans cours en août. Créez une
+                année avec septembre 2026 comme premier mois facturé et juillet 2027 comme dernier.
+                Rien n'est attendu pour août.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Le jour limite de paiement" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              C'est le jour du mois où chaque mois doit être payé. Passé ce jour, un mois qui n'est pas
+              entièrement réglé est en retard. Changer ce jour recalcule le retard de tous les mois,
+              y compris les mois passés.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Le jour limite est le 10. Un virement reçu le 12 novembre pour novembre est « payé en
+                retard ». Si vous passez le jour limite au 15, ce même virement n'est plus en retard.
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+{% endblock content %}

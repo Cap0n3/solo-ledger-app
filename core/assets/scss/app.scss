@@ -148,6 +148,12 @@ $topbar-height: 64px;
   }
 }
 
+// Pinned to the bottom of the sidebar, apart from the work sections.
+.app-sidebar__footer {
+  padding-top: 1rem;
+  margin-top: auto;
+}
+
 .app-sidebar-toggle {
   display: inline-flex;
   flex: 0 0 auto;
@@ -315,4 +321,35 @@ $topbar-height: 64px;
 .auth-card {
   width: 100%;
   max-width: 420px;
+}
+
+// Help page. Sections are anchor targets, so they must clear the sticky top bar.
+$help-anchor-offset: $topbar-height + 16px;
+
+.help-section {
+  scroll-margin-top: $help-anchor-offset;
+}
+
+.help-toc {
+  @include media-breakpoint-up(lg) {
+    position: sticky;
+    top: $help-anchor-offset;
+  }
+}
+
+.help-example {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+  background: tint-color($primary, 93%);
+  border-left: 3px solid $primary;
+  border-radius: $border-radius;
+}
+
+.help-example__label {
+  margin-bottom: 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: $primary;
+  text-transform: uppercase;
 }

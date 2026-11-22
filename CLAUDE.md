@@ -156,6 +156,7 @@ Always use these names. Do not invent synonyms.
 | tableau de bord              | `dashboard`            |
 | avatar                       | `avatar` (`User.avatar`, image chosen in settings) |
 | activité courante            | `current profession` (`profession_current` selector) |
+| aide                         | `help` (single help page, `accounts:help`) |
 
 When a new domain concept appears, add it to this table before using it.
 
@@ -216,6 +217,9 @@ A payment received on 2026-12-28 for January 2027 is allocated to January in les
 - A milestone is done only when `docs/` reflects the code: update `architecture.md` and `domain.md`
   with the implementation, and add every decision taken while preparing the milestone to
   `docs/decisions.md`, dated, with the alternative that was rejected.
+- A milestone is also done only when the help page (`core/templates/accounts/help.html`)
+  explains its new features: plain French, no technical vocabulary, and a concrete example
+  with made-up names and amounts for every notion.
 
 ## Confidential data
 

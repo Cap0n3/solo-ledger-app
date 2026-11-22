@@ -392,3 +392,44 @@ def test_payment_due_day_beyond_28_is_refused(client):
     assert "payment_due_day" in response.context["payment_due_day_form"].errors
     profession.refresh_from_db()
     assert profession.payment_due_day == 10
+
+
+def test_help_redirects_anonymous_user_to_login(client):
+    response = client.get(reverse("accounts:help"))
+
+    assert response.status_code == 302
+    assert response.url.startswith(reverse("accounts:login"))
+
+
+@pytest.mark.parametrize(
+    "nav_section", ["students", "payers", "plans", "accounting", "settings"]
+)
+def test_help_has_a_section_for_each_documented_menu_entry(client, nav_section):
+    # The sidebar link targets `#<nav_section>`: the anchor must exist.
+    client.force_login(UserFactory.create())
+
+    content = client.get(reverse("accounts:help")).content.decode()
+
+    assert f'<section id="{nav_section}"' in content
+
+
+def test_help_gives_an_example_for_every_notion(client):
+    client.force_login(UserFactory.create())
+
+    content = client.get(reverse("accounts:help")).content.decode()
+
+    notion_count = content.count("<h3")
+    assert notion_count > 0
+    assert content.count('class="help-example"') >= notion_count
+
+
+def test_sidebar_help_link_opens_the_section_of_the_current_page(client):
+    profession = ProfessionFactory.create()
+    client.force_login(profession.user)
+    help_url = reverse("accounts:help")
+
+    payer_page = client.get(reverse("students:payer_list")).content.decode()
+    help_page = client.get(help_url).content.decode()
+
+    assert f'href="{help_url}#payers"' in payer_page
+    assert f'href="{help_url}"' in help_page

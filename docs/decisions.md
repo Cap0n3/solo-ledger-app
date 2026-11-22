@@ -268,3 +268,23 @@ Entre « Élèves » et « Formules », avec sa section `payers` dans `nav_secti
 remplace la décision du 1er novembre, qui rangeait la page sous « Élèves ». Écarté : le
 bouton « Payeurs » parmi les actions de la liste des élèves, un lien de navigation placé là
 où l'on attend des actions.
+
+**Une page d'aide unique, ouverte depuis le bas du menu.**
+Le lien « Aide » est épinglé en bas de la barre latérale, à l'écart des sections de travail.
+Il ouvre une seule page, avec un sommaire et une section par rubrique. Écartés : une icône
+dans la barre du haut à côté des paramètres, des infobulles (invisibles sans survol, trop
+courtes pour un exemple), un panneau latéral (un texte long s'y lit mal), une visite guidée
+(une dépendance JavaScript de plus) et plusieurs pages d'aide (trop pour le volume actuel).
+
+**Le lien d'aide ouvre la section de la page courante, par convention de nommage.**
+Les sections de la page d'aide portent comme identifiant le nom de la rubrique de menu
+(`nav_section` : `students`, `payers`, `plans`, `accounting`, `settings`), et le lien ajoute
+ce nom en ancre. Une rubrique sans section d'aide ouvre simplement le haut de la page.
+Écartée : une table de correspondance entre pages et sections, à tenir à jour à la main.
+
+**Le texte d'aide vit dans un gabarit, et chaque notion a son exemple.**
+`accounts/help.html` est une page statique, traduisible comme le reste de l'interface, sans
+donnée de l'utilisateur : la vue exige une connexion mais pas d'activité. Le texte est simple
+et chaque notion est suivie d'un exemple concret, aux noms et montants fictifs ; un test
+vérifie qu'il y a au moins autant d'exemples que de notions. Écartés : des fichiers Markdown
+(une dépendance pour les convertir) et un contenu modifiable en base (sans utilité ici).

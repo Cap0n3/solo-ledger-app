@@ -224,6 +224,7 @@ L'application pourrait comporter les sections suivantes :
 
 - **Tableau de bord** : résumé de la période sélectionnée, avec les montants attendus, reçus et encore dus, ainsi que les paiements à vérifier.
 - **Élèves** : liste des élèves, accès à leur fiche et fonctions d'import et d'export CSV.
+- **Payeurs** : liste des payeurs, c'est-à-dire des personnes qui règlent les cours de plusieurs élèves ou une formule famille.
 - **Formules** : gestion des formules de cours et de leurs tarifs.
 - **Comptabilité** : consultation et modification des écritures comptables, c'est-à-dire des recettes reçues et des dépenses payées, jamais des montants attendus.
 - **Dépenses** : saisie et consultation des dépenses, avec leur label, par exemple « Informatique » ou « Publicité ».
@@ -231,6 +232,7 @@ L'application pourrait comporter les sections suivantes :
 - **Statistiques** : consultation de statistiques utiles au suivi de notre activité indépendante.
 - **Compte d'exploitation** : consultation et export du compte d'exploitation de l'activité, pour la période choisie, avec les recettes et les dépenses ventilées par label.
 - **Paramètres** : gestion des informations du compte, notamment le numéro d'indépendant, le premier et le dernier mois facturés de chaque année de cours , le jour limite de paiement et les mots-clés servant à reconnaître les paiements d'élèves dans l'import bancaire.
+- **Aide** : rubrique d'aide, placée en bas du menu, à l'écart des sections de travail.
 
 ### Tableau de bord mensuel
 
@@ -251,6 +253,12 @@ Chaque fiche doit présenter les informations utiles sur l'élève, son activit�
 La fiche affiche, pour l'année de cours en cours, la situation mois par mois : montant attendu, paiement attribué (date et montant), statut (payé, en retard, partiellement payé, impayé, annulé). Les arriérés éventuels des années précédentes sont affichés séparément, de même que les avoirs non attribués et les pauses de l'élève. Un arriéré est un mois non soldé d'une année de cours antérieure à l'année en cours.
 
 La formule famille et ses paiements attendus s'affichent sur la fiche du payeur et, en rappel, sur celle de chaque élève rattaché.
+
+### Rubrique d'aide
+
+Un lien **Aide**, placé en bas du menu latéral, ouvre une page d'aide unique. Elle commence par un sommaire et comporte une section par rubrique de l'application. Depuis une page de l'application, le lien ouvre directement la section qui correspond à cette page.
+
+Le texte d'aide est écrit simplement, sans vocabulaire technique. Chaque notion est illustrée par un exemple concret, avec des noms et des montants fictifs, pour la rendre intuitive. La page est complétée à chaque nouvelle fonctionnalité.
 
 ## Statistiques
 

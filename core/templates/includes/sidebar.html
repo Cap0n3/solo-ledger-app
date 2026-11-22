@@ -35,5 +35,26 @@
       <a class="nav-link{% if nav_section == 'income_statement' %} active{% endif %}"
          href="{% url 'reports:income_statement' %}">{% translate "Compte d'exploitation" %}</a>
     </nav>
+    {# The help page names its sections after `nav_section`, so the link opens the current one. #}
+    {% url 'accounts:help' as help_url %}
+    <nav class="nav flex-column app-sidebar__nav app-sidebar__footer"
+         aria-label="{% translate 'Aide' %}">
+      <a class="nav-link d-flex align-items-center gap-2{% if nav_section == 'help' %} active{% endif %}"
+         href="{{ help_url }}{% if nav_section and nav_section != 'help' %}#{{ nav_section }}{% endif %}">
+        <svg width="18"
+             height="18"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round"
+             aria-hidden="true">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" />
+        </svg>
+        {% translate "Aide" %}
+      </a>
+    </nav>
   {% endif %}
 </aside>
