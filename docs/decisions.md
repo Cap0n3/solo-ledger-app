@@ -471,3 +471,12 @@ d'année et de mois gardent le rechargement complet, car « Mois réglé » chan
 page entière. Écartés : une ancre dans l'URL (on retombe en tête de tableau, pas sur la ligne
 regardée) et un filtrage Alpine côté client (le filtre métier et les libellés seraient
 dupliqués en JavaScript, et l'URL ne refléterait plus la vue affichée).
+
+## Après la tranche 3 bis (29 novembre 2026)
+
+**Plus de bouton « Filtrer » sur la liste des élèves.**
+La recherche et le filtre de statut rafraîchissent déjà le tableau à chaque changement ; le
+bouton, repli prévu pour un navigateur sans JavaScript, restait affiché en permanence sans
+rien apporter. Il est supprimé et la recherche occupe sa place. Sans JavaScript, la touche
+Entrée dans le champ de recherche envoie toujours le formulaire. Écarté : le garder dans une
+balise `<noscript>`, comme sur les pages Dépenses et Comptabilité.

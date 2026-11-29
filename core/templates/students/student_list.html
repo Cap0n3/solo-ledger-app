@@ -11,7 +11,7 @@
       <form method="get"
             action="{% url 'students:student_list' %}"
             class="row g-2 align-items-center">
-        <div class="col-md-6">
+        <div class="col-md-8">
           <label class="visually-hidden" for="student-search">{% translate "Rechercher un élève" %}</label>
           <input type="search"
                  id="student-search"
@@ -44,9 +44,6 @@
             <option value="{{ status_filter_all }}"
                     {% if status_value == status_filter_all %}selected{% endif %}>{% translate "Tous" %}</option>
           </select>
-        </div>
-        <div class="col-md-2 d-grid">
-          <button type="submit" class="btn btn-outline-secondary">{% translate "Filtrer" %}</button>
         </div>
       </form>
     </div>
