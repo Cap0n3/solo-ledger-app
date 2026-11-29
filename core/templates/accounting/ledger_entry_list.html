@@ -12,285 +12,61 @@
 {% endblock page_actions %}
 {% block content %}
   <form method="get" class="card mb-4">
-    <div class="card-body d-flex flex-wrap align-items-center gap-2 py-2">
-      <label class="fw-semibold mb-0" for="fiscal-year">{% translate "Année fiscale" %}</label>
-      {# Year and « Encaissé en » follow the calendar date of the money movement. Changing either leaves the settled-month view. #}
-      <select id="fiscal-year"
-              name="year"
-              class="form-select form-select-sm w-auto"
-              onchange="this.form.elements.settled.value = ''; this.form.submit()">
-        {% if settled_month %}
-          <option value="" selected>{% translate "Toutes" %}</option>
-        {% endif %}
-        {% for year in fiscal_years %}
-          <option value="{{ year }}"
-                  {% if year == fiscal_year and not settled_month %}selected{% endif %}>{{ year }}</option>
-        {% endfor %}
-      </select>
-      <label class="fw-semibold mb-0 ms-2" for="received-month">{% translate "Encaissé en" %}</label>
-      <select id="received-month"
-              name="month"
-              class="form-select form-select-sm w-auto"
-              onchange="this.form.elements.settled.value = ''; this.form.submit()">
-        <option value="">{% translate "Tous les mois" %}</option>
-        {% for month in months %}
-          <option value="{{ month.month }}"
-                  {% if month == selected_month %}selected{% endif %}>{{ month|date:"F"|capfirst }}</option>
-        {% endfor %}
-      </select>
+    {# One filter per line on a phone, all on one line from md up. #}
+    <div class="card-body d-flex flex-column flex-md-row flex-md-wrap align-items-md-center gap-2 py-2">
+      <div class="d-flex align-items-center gap-2">
+        <label class="fw-semibold mb-0 text-nowrap" for="fiscal-year">{% translate "Année fiscale" %}</label>
+        {# Year and « Encaissé en » follow the calendar date of the money movement. Changing either leaves the settled-month view. #}
+        <select id="fiscal-year"
+                name="year"
+                class="form-select form-select-sm w-auto flex-grow-1 flex-md-grow-0"
+                onchange="this.form.elements.settled.value = ''; this.form.submit()">
+          {% if settled_month %}
+            <option value="" selected>{% translate "Toutes" %}</option>
+          {% endif %}
+          {% for year in fiscal_years %}
+            <option value="{{ year }}"
+                    {% if year == fiscal_year and not settled_month %}selected{% endif %}>{{ year }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="d-flex align-items-center gap-2 ms-md-2">
+        <label class="fw-semibold mb-0 text-nowrap" for="received-month">{% translate "Encaissé en" %}</label>
+        <select id="received-month"
+                name="month"
+                class="form-select form-select-sm w-auto flex-grow-1 flex-md-grow-0"
+                onchange="this.form.elements.settled.value = ''; this.form.submit()">
+          <option value="">{% translate "Tous les mois" %}</option>
+          {% for month in months %}
+            <option value="{{ month.month }}"
+                    {% if month == selected_month %}selected{% endif %}>{{ month|date:"F"|capfirst }}</option>
+          {% endfor %}
+        </select>
+      </div>
       {# « Mois réglé » is a lesson month: it lists what was paid for it, whenever it was received. #}
-      <label class="fw-semibold mb-0 ms-2" for="settled-month">{% translate "Mois réglé" %}</label>
-      <select id="settled-month"
-              name="settled"
-              class="form-select form-select-sm w-auto"
-              onchange="this.form.submit()">
-        <option value="">{% translate "Tous les mois" %}</option>
-        {% for group in settled_month_groups %}
-          <optgroup label="{{ group.lesson_year_name }}">
-            {% for month in group.months %}
-              <option value="{{ month|date:'Y-m' }}"
-                      {% if month == settled_month %}selected{% endif %}>
-                {{ month|date:"F Y"|capfirst }}
-              </option>
-            {% endfor %}
-          </optgroup>
-        {% endfor %}
-      </select>
+      <div class="d-flex align-items-center gap-2 ms-md-2">
+        <label class="fw-semibold mb-0 text-nowrap" for="settled-month">{% translate "Mois réglé" %}</label>
+        <select id="settled-month"
+                name="settled"
+                class="form-select form-select-sm w-auto flex-grow-1 flex-md-grow-0"
+                onchange="this.form.submit()">
+          <option value="">{% translate "Tous les mois" %}</option>
+          {% for group in settled_month_groups %}
+            <optgroup label="{{ group.lesson_year_name }}">
+              {% for month in group.months %}
+                <option value="{{ month|date:'Y-m' }}"
+                        {% if month == settled_month %}selected{% endif %}>
+                  {{ month|date:"F Y"|capfirst }}
+                </option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+        </select>
+      </div>
       <noscript>
         <button type="submit" class="btn btn-outline-secondary btn-sm">{% translate "Afficher" %}</button>
       </noscript>
     </div>
   </form>
-  <div class="row g-3 mb-4">
-    {% if settled_month %}
-      <div class="col-md-4">
-        <div class="card h-100">
-          <div class="card-body">
-            <div class="text-secondary small">
-              {% blocktranslate trimmed with month=settled_month|date:"F Y" %}
-                Total réglé pour {{ month }}
-              {% endblocktranslate %}
-            </div>
-            <div class="fs-4 fw-semibold">{{ income_total|chf }}</div>
-          </div>
-        </div>
-      </div>
-    {% else %}
-      <div class="col-md-4">
-        <div class="card h-100{% if selected_kind == 'income' %} border-primary{% endif %}">
-          <div class="card-body">
-            <div class="text-secondary small">{% translate "Recettes" %}</div>
-            <div class="fs-4 fw-semibold">{{ totals.income|chf }}</div>
-            {% if selected_month %}
-              <div class="small text-secondary">
-                {% blocktranslate trimmed with total=fiscal_year_totals.income|chf %}
-                  Année {{ fiscal_year }} entière : {{ total }}
-                {% endblocktranslate %}
-              </div>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card h-100{% if selected_kind == 'expense' %} border-primary{% endif %}">
-          <div class="card-body">
-            <div class="text-secondary small">{% translate "Dépenses" %}</div>
-            <div class="fs-4 fw-semibold">{{ totals.expenses|chf }}</div>
-            {% if selected_month %}
-              <div class="small text-secondary">
-                {% blocktranslate trimmed with total=fiscal_year_totals.expenses|chf %}
-                  Année {{ fiscal_year }} entière : {{ total }}
-                {% endblocktranslate %}
-              </div>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card h-100">
-          <div class="card-body">
-            <div class="text-secondary small">{% translate "Solde de la période" %}</div>
-            <div class="fs-4 fw-semibold{% if totals.balance < 0 %} text-danger{% endif %}">{{ totals.balance|chf }}</div>
-            {% if selected_month %}
-              <div class="small text-secondary">
-                {% blocktranslate trimmed with total=fiscal_year_totals.balance|chf %}
-                  Année {{ fiscal_year }} entière : {{ total }}
-                {% endblocktranslate %}
-              </div>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    {% endif %}
-  </div>
-  <div class="card">
-    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <span class="fw-semibold">
-        {% if settled_month %}
-          {% blocktranslate trimmed with month=settled_month|date:"F Y" %}
-            Paiements réglant {{ month }}
-          {% endblocktranslate %}
-        {% elif selected_kind == "income" and selected_month %}
-          {% blocktranslate trimmed with month=selected_month|date:"F Y" %}
-            Recettes en {{ month }}
-          {% endblocktranslate %}
-        {% elif selected_kind == "income" %}
-          {% blocktranslate trimmed %}
-            Recettes de {{ fiscal_year }}
-          {% endblocktranslate %}
-        {% elif selected_kind == "expense" and selected_month %}
-          {% blocktranslate trimmed with month=selected_month|date:"F Y" %}
-            Dépenses en {{ month }}
-          {% endblocktranslate %}
-        {% elif selected_kind == "expense" %}
-          {% blocktranslate trimmed %}
-            Dépenses de {{ fiscal_year }}
-          {% endblocktranslate %}
-        {% elif selected_month %}
-          {% blocktranslate trimmed with month=selected_month|date:"F Y" %}
-            Écritures en {{ month }}
-          {% endblocktranslate %}
-        {% else %}
-          {% blocktranslate trimmed %}
-            Écritures de {{ fiscal_year }}
-          {% endblocktranslate %}
-        {% endif %}
-      </span>
-      {% if not settled_month %}
-        {# Links, not a form: one click, the year and month are kept, nothing to submit. #}
-        {% translate "Type d'écriture" as kind_switch_label %}
-        <div class="btn-group btn-group-sm"
-             role="group"
-             aria-label="{{ kind_switch_label }}">
-          {% for value, label in kind_filters %}
-            <a class="btn btn-outline-secondary{% if value == selected_kind %} active{% endif %}"
-               {% if value == selected_kind %}aria-current="true"{% endif %}
-               href="?year={{ fiscal_year }}{% if selected_month %}&amp;month={{ selected_month.month }}{% endif %}{% if value %}&amp;type={{ value }}{% endif %}">{{ label }}</a>
-          {% endfor %}
-        </div>
-      {% endif %}
-    </div>
-    {% if entries %}
-      <div class="table-responsive">
-        <table class="table align-middle mb-0">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th scope="col">{% translate "Date" %}</th>
-              <th scope="col">{% translate "Type" %}</th>
-              <th scope="col">{% translate "De" %}</th>
-              <th scope="col">{% translate "Objet" %}</th>
-              <th scope="col">{% translate "Mode" %}</th>
-              <th scope="col" class="text-end">{% translate "Montant" %}</th>
-              <th scope="col" class="text-end">{% translate "Actions" %}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for entry in entries %}
-              <tr>
-                <td class="text-nowrap">{{ entry.entry_date|date:"d.m.Y" }}</td>
-                {% if entry.is_expense %}
-                  {% with expense=entry.expense %}
-                    <td>
-                      <span class="badge bg-danger-subtle text-danger-emphasis border">{{ entry.kind.label }}</span>
-                    </td>
-                    <td>—</td>
-                    <td>
-                      {{ expense.description }}
-                      <span class="badge text-bg-light border">{{ expense.category.name }}</span>
-                    </td>
-                    <td>{{ expense.get_method_display }}</td>
-                    <td class="text-end text-nowrap fw-semibold">− {{ entry.amount|chf }}</td>
-                    <td class="text-end text-nowrap">
-                      <a class="btn btn-outline-secondary btn-sm"
-                         href="{% url 'accounting:expense_update' expense.pk %}">{% translate "Modifier" %}</a>
-                      <a class="btn btn-outline-danger btn-sm"
-                         href="{% url 'accounting:expense_delete' expense.pk %}">{% translate "Supprimer" %}</a>
-                    </td>
-                  {% endwith %}
-                {% else %}
-                  {% with payment=entry.payment %}
-                    <td>
-                      <span class="badge bg-success-subtle text-success-emphasis border">{{ entry.kind.label }}</span>
-                    </td>
-                    <td>
-                      {% if payment.student %}
-                        <a class="text-decoration-none"
-                           href="{% url 'students:student_detail' payment.student.pk %}">{{ payment.student.full_name }}</a>
-                      {% elif payment.payer %}
-                        <a class="text-decoration-none"
-                           href="{% url 'students:payer_detail' payment.payer.pk %}">{{ payment.payer.name }}</a>
-                      {% else %}
-                        —
-                      {% endif %}
-                    </td>
-                    <td>
-                      {% if payment.is_one_off %}
-                        {{ payment.label }}
-                        <span class="badge text-bg-light border">{% translate "Ponctuelle" %}</span>
-                      {% else %}
-                        {% for allocation in payment.allocations.all %}
-                          <span class="text-nowrap">{{ allocation.expected_payment.month|date:"M Y" }}{% if not forloop.last %},{% endif %}</span>
-                        {% empty %}
-                          <span class="text-secondary">{% translate "Avoir non attribué" %}</span>
-                        {% endfor %}
-                      {% endif %}
-                    </td>
-                    <td>{{ payment.get_method_display }}</td>
-                    <td class="text-end text-nowrap">
-                      <span class="fw-semibold">{{ entry.amount|chf }}</span>
-                      {% if entry.amount != payment.amount %}
-                        <div class="small text-secondary">
-                          {% blocktranslate trimmed with total=payment.amount|chf %}
-                            sur {{ total }}
-                          {% endblocktranslate %}
-                        </div>
-                      {% endif %}
-                    </td>
-                    <td class="text-end text-nowrap">
-                      <a class="btn btn-outline-secondary btn-sm"
-                         href="{% url 'accounting:payment_update' payment.pk %}">{% translate "Modifier" %}</a>
-                      <a class="btn btn-outline-danger btn-sm"
-                         href="{% url 'accounting:payment_delete' payment.pk %}">{% translate "Supprimer" %}</a>
-                    </td>
-                  {% endwith %}
-                {% endif %}
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% else %}
-      <div class="card-body text-secondary">
-        {% if settled_month %}
-          {% blocktranslate trimmed with month=settled_month|date:"F Y" %}
-            Aucun paiement ne règle {{ month }}.
-          {% endblocktranslate %}
-        {% elif selected_kind == "income" and selected_month %}
-          {% blocktranslate trimmed with month=selected_month|date:"F Y" %}
-            Aucune recette en {{ month }}.
-          {% endblocktranslate %}
-        {% elif selected_kind == "income" %}
-          {% blocktranslate trimmed %}
-            Aucune recette pour {{ fiscal_year }}.
-          {% endblocktranslate %}
-        {% elif selected_kind == "expense" and selected_month %}
-          {% blocktranslate trimmed with month=selected_month|date:"F Y" %}
-            Aucune dépense en {{ month }}.
-          {% endblocktranslate %}
-        {% elif selected_kind == "expense" %}
-          {% blocktranslate trimmed %}
-            Aucune dépense pour {{ fiscal_year }}.
-          {% endblocktranslate %}
-        {% elif selected_month %}
-          {% blocktranslate trimmed with month=selected_month|date:"F Y" %}
-            Aucune écriture en {{ month }}.
-          {% endblocktranslate %}
-        {% else %}
-          {% blocktranslate trimmed %}
-            Aucune écriture pour {{ fiscal_year }}.
-          {% endblocktranslate %}
-        {% endif %}
-      </div>
-    {% endif %}
-  </div>
+  {% include "accounting/includes/ledger_results.html" %}
 {% endblock content %}

@@ -150,29 +150,36 @@
   </div>
   <div class="card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <form method="get" class="d-flex flex-wrap align-items-center gap-2">
-        <label class="fw-semibold mb-0" for="fiscal-year">{% translate "Année fiscale" %}</label>
-        <select id="fiscal-year"
-                name="year"
-                class="form-select form-select-sm w-auto"
-                onchange="this.form.submit()">
-          {% for year in fiscal_years %}
-            <option value="{{ year }}" {% if year == fiscal_year %}selected{% endif %}>{{ year }}</option>
-          {% endfor %}
-        </select>
-        <label class="fw-semibold mb-0 ms-2" for="category">{% translate "Label" %}</label>
-        <select id="category"
-                name="category"
-                class="form-select form-select-sm w-auto"
-                onchange="this.form.submit()">
-          <option value="">{% translate "Tous les labels" %}</option>
-          {% for category in categories %}
-            <option value="{{ category.pk }}"
-                    {% if category == selected_category %}selected{% endif %}>
-              {{ category.name }}{% if category.is_archived %} ({% translate "archivé" %}){% endif %}
-            </option>
-          {% endfor %}
-        </select>
+      {# One filter per line on a phone, where the form takes the whole row; all on one line from md up. #}
+      <form method="get"
+            class="d-flex flex-column flex-md-row flex-md-wrap align-items-md-center gap-2 flex-grow-1 flex-md-grow-0">
+        <div class="d-flex align-items-center gap-2">
+          <label class="fw-semibold mb-0 text-nowrap"
+                 for="fiscal-year">{% translate "Année fiscale" %}</label>
+          <select id="fiscal-year"
+                  name="year"
+                  class="form-select form-select-sm w-auto flex-grow-1 flex-md-grow-0"
+                  onchange="this.form.submit()">
+            {% for year in fiscal_years %}
+              <option value="{{ year }}" {% if year == fiscal_year %}selected{% endif %}>{{ year }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="d-flex align-items-center gap-2 ms-md-2">
+          <label class="fw-semibold mb-0 text-nowrap" for="category">{% translate "Label" %}</label>
+          <select id="category"
+                  name="category"
+                  class="form-select form-select-sm w-auto flex-grow-1 flex-md-grow-0"
+                  onchange="this.form.submit()">
+            <option value="">{% translate "Tous les labels" %}</option>
+            {% for category in categories %}
+              <option value="{{ category.pk }}"
+                      {% if category == selected_category %}selected{% endif %}>
+                {{ category.name }}{% if category.is_archived %} ({% translate "archivé" %}){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
         <noscript>
           <button type="submit" class="btn btn-outline-secondary btn-sm">{% translate "Afficher" %}</button>
         </noscript>

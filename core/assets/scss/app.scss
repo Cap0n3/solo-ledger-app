@@ -299,6 +299,13 @@ $topbar-height: 64px;
 .app-page-header__actions {
   display: flex;
   gap: 0.5rem;
+
+  // Several side-by-side buttons do not fit a phone: stack them full width.
+  @include media-breakpoint-down(md) {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
 }
 
 .stat-card .stat-value {

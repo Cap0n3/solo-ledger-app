@@ -942,6 +942,30 @@ def test_ledger_type_switch_keeps_one_kind_and_leaves_the_totals_alone(client):
     assert "aria-current" not in settled.content.decode()
 
 
+def test_ledger_type_switch_returns_only_the_results_for_htmx_requests(client):
+    student = make_student()
+    make_payment(student, received_on=datetime.date(2026, 10, 1))
+    client.force_login(student.profession.user)
+    url = reverse("accounting:ledger_entry_list")
+    parameters = {"year": "2026", "type": "income"}
+
+    partial = client.get(url, parameters, headers={"HX-Request": "true"})
+    restored = client.get(
+        url,
+        parameters,
+        headers={"HX-Request": "true", "HX-History-Restore-Request": "true"},
+    )
+
+    content = partial.content.decode()
+    assert "<html" not in content
+    assert content.lstrip().startswith('<div id="ledger-results"')
+    assert "Recettes de 2026" in content
+    assert 'hx-get="?year=2026&amp;type=expense"' in content
+    assert 'hx-target="#ledger-results"' in content
+    assert "HX-Request" in partial.headers["Vary"]
+    assert "<html" in restored.content.decode()
+
+
 # --- Recurring expenses -----------------------------------------------------
 
 # Occurrences are compared with the real current day: a date of 2026 is always

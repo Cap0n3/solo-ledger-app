@@ -461,3 +461,13 @@ affiché quand plusieurs échéances d'une même dépense périodique attendent,
 ensemble à leur date et au montant prévu ; la confirmation reste un geste de l'utilisateur.
 Écartés : un bouton global pour toutes les dépenses périodiques (on validerait sans regarder
 ligne par ligne) et des cases à cocher par échéance (interface lourde pour un cas rare).
+
+**Les onglets de type de la comptabilité rafraîchissent le tableau sans recharger la page.**
+Un clic sur « Tout / Recettes / Dépenses » rechargeait la page entière et ramenait en haut,
+alors qu'on était peut-être en train d'inspecter une ligne. Les trois liens passent par HTMX,
+sur le modèle de la liste des élèves : la vue renvoie les totaux et le tableau seuls, l'URL
+est poussée dans l'historique et le lien simple reste le repli sans JavaScript. Les sélecteurs
+d'année et de mois gardent le rechargement complet, car « Mois réglé » change la forme de la
+page entière. Écartés : une ancre dans l'URL (on retombe en tête de tableau, pas sur la ligne
+regardée) et un filtrage Alpine côté client (le filtre métier et les libellés seraient
+dupliqués en JavaScript, et l'URL ne refléterait plus la vue affichée).

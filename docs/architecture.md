@@ -150,6 +150,9 @@ format ISO imposé, car le format `fr_CH` par défaut viderait le champ natif.
   arrière du navigateur, qui veut la page complète). `patch_vary_headers` ajoute
   `Vary: HX-Request` pour que le cache ne confonde pas les deux. Le formulaire fonctionne
   aussi sans JavaScript : la recherche et la pagination sont de simples liens et champs GET.
+  Les onglets « Tout / Recettes / Dépenses » de la comptabilité suivent le même schéma : la
+  cible est le bloc des totaux et du tableau (`accounting/includes/ledger_results.html`), ce
+  qui garde la position de lecture dans le tableau.
 
 ## Qualité et typage
 

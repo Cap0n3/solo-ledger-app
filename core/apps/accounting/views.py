@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
@@ -10,6 +11,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import ngettext
 from django.views.decorators.http import require_POST
@@ -50,6 +52,59 @@ LEDGER_KIND_FILTERS = (
     (selectors.LedgerEntryKind.INCOME.value, _("Recettes")),
     (selectors.LedgerEntryKind.EXPENSE.value, _("Dépenses")),
 )
+
+
+@dataclass(frozen=True)
+class LedgerKindLink:
+    """One of the « Tout / Recettes / Dépenses » switches above the ledger table."""
+
+    value: str
+    label: str
+    url: str
+    is_selected: bool
+
+
+def _ledger_kind_links(
+    *, fiscal_year: int, received_month: int | None, selected_kind: str
+) -> list[LedgerKindLink]:
+    """The type switches keep the year and the month received, never `settled`."""
+    links: list[LedgerKindLink] = []
+    for value, label in LEDGER_KIND_FILTERS:
+        parameters: dict[str, str] = {"year": str(fiscal_year)}
+        if received_month is not None:
+            parameters["month"] = str(received_month)
+        if value:
+            parameters["type"] = value
+        links.append(
+            LedgerKindLink(
+                value=value,
+                label=str(label),
+                url=f"?{urlencode(parameters)}",
+                is_selected=value == selected_kind,
+            )
+        )
+    return links
+
+
+def _ledger_response(
+    request: ProfessionHttpRequest, *, context: dict[str, object]
+) -> HttpResponse:
+    """Full page, or the totals and the table alone for the HTMX type switches.
+
+    Restoring history (back button) always gets the full page.
+    """
+    is_partial = (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-History-Restore-Request") != "true"
+    )
+    template_name = (
+        "accounting/includes/ledger_results.html"
+        if is_partial
+        else "accounting/ledger_entry_list.html"
+    )
+    response = render(request, template_name, context)
+    patch_vary_headers(response, ("HX-Request",))
+    return response
 
 
 def _target_url(*, student: Student | None, payer: Payer | None) -> str:
@@ -111,7 +166,7 @@ def _ledger_for_settled_month(
     context["income_total"] = selectors.income_for_settled_month(
         profession=request.profession, settled_month=settled_month
     )
-    return render(request, "accounting/ledger_entry_list.html", context)
+    return _ledger_response(request, context=context)
 
 
 @profession_required
@@ -144,7 +199,7 @@ def ledger_entry_list(request: ProfessionHttpRequest) -> HttpResponse:
         "settled_month_groups": settled_month_groups,
         "settled_month": None,
         "selected_month": None,
-        "kind_filters": LEDGER_KIND_FILTERS,
+        "kind_links": [],
         "selected_kind": "",
     }
     settled_month = _settled_month_selected(
@@ -159,8 +214,15 @@ def ledger_entry_list(request: ProfessionHttpRequest) -> HttpResponse:
     if received_month is not None:
         context["selected_month"] = date(fiscal_year, received_month, 1)
     kind = _ledger_kind_selected(value=request.GET.get("type"))
+    selected_kind = ""
     if kind is not None:
-        context["selected_kind"] = kind.value
+        selected_kind = kind.value
+    context["selected_kind"] = selected_kind
+    context["kind_links"] = _ledger_kind_links(
+        fiscal_year=fiscal_year,
+        received_month=received_month,
+        selected_kind=selected_kind,
+    )
     context["entries"] = selectors.ledger_entry_list(
         profession=request.profession,
         fiscal_year=fiscal_year,
@@ -175,7 +237,7 @@ def ledger_entry_list(request: ProfessionHttpRequest) -> HttpResponse:
     context["fiscal_year_totals"] = selectors.fiscal_totals(
         profession=request.profession, fiscal_year=fiscal_year
     )
-    return render(request, "accounting/ledger_entry_list.html", context)
+    return _ledger_response(request, context=context)
 
 
 # --- Expense categories (« labels ») ----------------------------------------
