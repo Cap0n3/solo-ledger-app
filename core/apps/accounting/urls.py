@@ -71,4 +71,44 @@ urlpatterns = [
         views.expense_category_delete,
         name="expense_category_delete",
     ),
+    path(
+        "expenses/recurring/",
+        views.recurring_expense_list,
+        name="recurring_expense_list",
+    ),
+    path(
+        "expenses/recurring/new/",
+        views.recurring_expense_create,
+        name="recurring_expense_create",
+    ),
+    path(
+        "expenses/recurring/<int:recurring_expense_id>/edit/",
+        views.recurring_expense_update,
+        name="recurring_expense_update",
+    ),
+    path(
+        "expenses/recurring/<int:recurring_expense_id>/delete/",
+        views.recurring_expense_delete,
+        name="recurring_expense_delete",
+    ),
+    path(
+        "expenses/recurring/<int:recurring_expense_id>/record/",
+        views.recurring_expense_occurrence_record,
+        name="recurring_expense_occurrence_record",
+    ),
+    path(
+        "expenses/recurring/<int:recurring_expense_id>/record/adjust/",
+        views.recurring_expense_occurrence_adjust,
+        name="recurring_expense_occurrence_adjust",
+    ),
+    path(
+        "expenses/recurring/<int:recurring_expense_id>/record-all/",
+        views.recurring_expense_occurrences_record_all,
+        name="recurring_expense_occurrences_record_all",
+    ),
+    path(
+        "expenses/recurring/<int:recurring_expense_id>/skip/",
+        views.recurring_expense_occurrence_skip,
+        name="recurring_expense_occurrence_skip",
+    ),
 ]

@@ -31,7 +31,9 @@ def _nav_section(*, app_name: str, url_name: str) -> str | None:
             return "payers"
         return "students"
     if app_name == "accounting":
-        return "expenses" if url_name.startswith("expense_") else "accounting"
+        expense_prefixes = ("expense_", "recurring_expense_")
+        is_expense_page = url_name.startswith(expense_prefixes)
+        return "expenses" if is_expense_page else "accounting"
     if app_name == "bank_imports":
         return "bank_imports"
     if app_name == "reports":

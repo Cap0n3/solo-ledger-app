@@ -328,7 +328,7 @@ Le nom du payeur et la communication sont contenus dans le champ `Texte de notif
 
 Le compte bancaire contient aussi des transactions sans rapport avec l'activité (achats personnels, assurances, transferts, subventions). L'application doit les écarter automatiquement et ne retenir que les transactions qui ressemblent à des paiements d'élèves.
 
-- **Les débits sont ignorés.** L'import bancaire ne sert qu'au rapprochement des paiements d'élèves ; les dépenses sont toujours saisies manuellement.
+- **Les débits sont ignorés.** L'import bancaire ne sert qu'au rapprochement des paiements d'élèves ; les dépenses sont toujours saisies ou confirmées manuellement.
 - **Les crédits sont analysés** à l'aide de plusieurs signes distinctifs :
   - le nom du payeur correspond au nom de référence d'un élève ou d'un payeur (signe le plus fort) ;
   - le montant correspond à une mensualité attendue, à un multiple de celle-ci ou au prix d'une formule ;
@@ -355,15 +355,27 @@ Cette structure peut évoluer au fil du temps, indépendamment de notre volonté
 
 L'application doit permettre d'enregistrer nos dépenses professionnelles et de les associer à l'activité concernée.
 
-Une sous-section **« Dépenses »** doit permettre de consulter et de gérer ces enregistrements. Les dépenses sont toujours saisies manuellement ; elles ne sont pas créées à partir de l'import bancaire. Les dépenses doivent être prises en compte dans la comptabilité de l'activité correspondante.
+Une sous-section **« Dépenses »** doit permettre de consulter et de gérer ces enregistrements. Les dépenses sont toujours saisies ou confirmées manuellement ; elles ne sont pas créées à partir de l'import bancaire. Les dépenses doivent être prises en compte dans la comptabilité de l'activité correspondante.
 
 ### Catégorisation des dépenses
 
 Chaque dépense doit être associée à un label décrivant son type, par exemple « Informatique » ou « Publicité ». Les labels doivent pouvoir être gérés dans l'application afin que nous puissions les adapter à nos besoins.
 
+### Dépenses périodiques
+
+Certaines dépenses reviennent à intervalle régulier, par exemple un loyer ou un abonnement. Une **dépense périodique** décrit une telle charge : une description, un label, un montant, un mode de paiement, une périodicité (mensuelle, trimestrielle ou annuelle), une première échéance et, si la charge s'arrête, une date de fin.
+
+Une dépense périodique ne crée jamais d'écriture d'elle-même. Lorsqu'une échéance est atteinte, l'application propose la dépense préremplie ; elle n'entre dans la comptabilité qu'une fois confirmée, à la date et au montant réellement payés, qui peuvent être corrigés au moment de la confirmation. Une échéance qui n'a pas été payée peut être ignorée. Les échéances d'une même dépense périodique se traitent dans l'ordre, de la plus ancienne à la plus récente. Lorsque plusieurs échéances d'une même dépense périodique sont en attente, elles peuvent être confirmées ensemble, chacune à la date de son échéance et au montant prévu.
+
+Modifier le montant d'une dépense périodique ne change que les échéances à venir : les dépenses déjà enregistrées gardent leur montant. Une échéance prévue le 29, le 30 ou le 31 tombe le dernier jour des mois plus courts.
+
+La liste des dépenses périodiques indique pour chacune sa prochaine échéance et son coût annuel, ainsi que le total annuel des charges en cours. Les échéances à venir ne figurent ni dans la comptabilité ni dans les totaux.
+
 ## Modes de paiement
 
 Chaque recette ou dépense doit être associée à un mode de paiement, choisi dans une liste fixe : virement bancaire, TWINT, espèces ou autre. Cette liste n'est pas modifiable dans l'application.
+
+Les montants sont en francs suisses et toujours arrondis aux 5 centimes : un montant saisi qui ne l'est pas, par exemple 9.99, est refusé.
 
 Les virements bancaires pourront être rapprochés des transactions importées depuis le fichier CSV. Les paiements en espèces et par TWINT devront pouvoir être saisis manuellement. Toutes les recettes et dépenses enregistrées doivent figurer dans la comptabilité et dans les totaux destinés au suivi fiscal.
 
@@ -499,6 +511,9 @@ Chaque tranche se termine par :
 
 3. **Dépenses**
    Saisie et consultation des dépenses, gestion des labels, rattachement à l'activité.
+
+3 bis. **Dépenses périodiques**
+   Dépenses qui reviennent chaque mois, chaque trimestre ou chaque année, échéances à confirmer ou à ignorer, coût annuel.
 
 4. **Import bancaire et rapprochement**
    Lecture du CSV bancaire via un parser isolé, liste des transactions, proposition de correspondances avec les élèves, confirmation ou correction manuelle, attribution aux mois, détection des imports en double.

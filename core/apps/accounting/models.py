@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
@@ -326,8 +326,10 @@ class ExpenseCategory(ProfessionOwnedModel):
 class Expense(ProfessionOwnedModel):
     """Money actually paid out (« dépense »).
 
-    Always entered by hand, never created from a bank import. An expense
-    belongs to the fiscal year of `paid_on`, the day it was paid.
+    Always entered or confirmed by hand, never created from a bank import. An
+    expense belongs to the fiscal year of `paid_on`, the day it was paid.
+    `recurring_expense` is set when the expense records an occurrence of a
+    recurring expense; the amount stays the one paid that day.
     """
 
     category = models.ForeignKey(
@@ -348,6 +350,14 @@ class Expense(ProfessionOwnedModel):
     )
     description = models.CharField(_("description"), max_length=200)
     notes = models.TextField(_("notes"), blank=True)
+    recurring_expense = models.ForeignKey(
+        "accounting.RecurringExpense",
+        on_delete=models.PROTECT,
+        related_name="expenses",
+        verbose_name=_("dépense périodique"),
+        null=True,
+        blank=True,
+    )
     created_at = models.DateTimeField(_("créée le"), auto_now_add=True)
 
     class Meta:
@@ -362,6 +372,110 @@ class Expense(ProfessionOwnedModel):
     def fiscal_year(self) -> int:
         """An expense belongs to the calendar year in which it was paid."""
         return self.paid_on.year
+
+    def clean(self) -> None:
+        is_category_foreign = (
+            self.category_id is not None
+            and self.category.profession_id != self.profession_id
+        )
+        if is_category_foreign:
+            raise ValidationError(
+                {
+                    "category": ValidationError(
+                        _("Le label n'appartient pas à cette activité."),
+                        code="category_profession_mismatch",
+                    )
+                }
+            )
+        recurring_expense = self.recurring_expense
+        is_recurring_expense_foreign = (
+            recurring_expense is not None
+            and recurring_expense.profession_id != self.profession_id
+        )
+        if is_recurring_expense_foreign:
+            raise ValidationError(
+                {
+                    "recurring_expense": ValidationError(
+                        _("La dépense périodique n'appartient pas à cette activité."),
+                        code="recurring_expense_profession_mismatch",
+                    )
+                }
+            )
+
+
+class RecurringExpense(ProfessionOwnedModel):
+    """An expense that comes back at a regular interval (« dépense périodique »).
+
+    A template, never a ledger entry: it only proposes an expense when an
+    occurrence falls due, and the expense exists once the user has confirmed
+    it. `next_due_on` is the oldest occurrence neither recorded nor skipped;
+    recording or skipping it moves the date one interval further.
+    """
+
+    class Frequency(models.TextChoices):
+        MONTHLY = "monthly", _("Mensuelle")
+        QUARTERLY = "quarterly", _("Trimestrielle")
+        YEARLY = "yearly", _("Annuelle")
+
+    category = models.ForeignKey(
+        ExpenseCategory,
+        on_delete=models.PROTECT,
+        related_name="recurring_expenses",
+        verbose_name=_("label"),
+    )
+    description = models.CharField(_("description"), max_length=200)
+    amount = models.DecimalField(
+        _("montant"),
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    method = models.CharField(
+        _("mode de paiement"), max_length=20, choices=PaymentMethod
+    )
+    frequency = models.CharField(_("périodicité"), max_length=20, choices=Frequency)
+    # The day of the month the occurrences were set on. Kept apart from
+    # `next_due_on` so an occurrence due on the 31st does not drift to the 28th
+    # after February.
+    due_day = models.PositiveSmallIntegerField(
+        _("jour de l'échéance"),
+        validators=[MinValueValidator(1), MaxValueValidator(31)],
+    )
+    next_due_on = models.DateField(_("prochaine échéance"))
+    ends_on = models.DateField(_("date de fin"), null=True, blank=True)
+    notes = models.TextField(_("notes"), blank=True)
+    created_at = models.DateTimeField(_("créée le"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("dépense périodique")
+        verbose_name_plural = _("dépenses périodiques")
+        ordering = ("next_due_on", "pk")
+
+    def __str__(self) -> str:
+        return f"{self.get_frequency_display()} ({self.amount})"
+
+    @property
+    def interval_months(self) -> int:
+        """Number of months between two occurrences."""
+        if self.frequency == self.Frequency.MONTHLY:
+            return 1
+        if self.frequency == self.Frequency.QUARTERLY:
+            return 3
+        return 12
+
+    @property
+    def yearly_amount(self) -> Decimal:
+        """What the recurring expense costs over twelve months."""
+        occurrences_per_year = 12 // self.interval_months
+        return self.amount * occurrences_per_year
+
+    @property
+    def is_active(self) -> bool:
+        """Whether an occurrence is still to come: no end date, or the next
+        occurrence does not fall after it."""
+        if self.ends_on is None:
+            return True
+        return self.next_due_on <= self.ends_on
 
     def clean(self) -> None:
         is_category_foreign = (

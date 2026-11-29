@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+
+{% load i18n money %}
+
+{% block page_actions %}
+  <a class="btn btn-primary"
+     href="{% url 'accounting:recurring_expense_create' %}">{% translate "Nouvelle dépense périodique" %}</a>
+  <a class="btn btn-outline-secondary"
+     href="{% url 'accounting:expense_list' %}">{% translate "Retour aux dépenses" %}</a>
+{% endblock page_actions %}
+{% block content %}
+  <div class="card">
+    <div class="card-header fw-semibold">{% translate "Liste des dépenses périodiques" %}</div>
+    {% if items %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th scope="col">{% translate "Description" %}</th>
+              <th scope="col">{% translate "Label" %}</th>
+              <th scope="col">{% translate "Périodicité" %}</th>
+              <th scope="col" class="text-end">{% translate "Montant" %}</th>
+              <th scope="col" class="text-end">{% translate "Coût annuel" %}</th>
+              <th scope="col">{% translate "Prochaine échéance" %}</th>
+              <th scope="col" class="text-end">{% translate "Dépenses" %}</th>
+              <th scope="col" class="text-end">{% translate "Actions" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+              {% with recurring_expense=item.recurring_expense %}
+                <tr {% if not recurring_expense.is_active %} class="text-secondary"{% endif %}>
+                  <td>
+                    <span class="fw-semibold">{{ recurring_expense.description }}</span>
+                    {% if recurring_expense.notes %}
+                      <div class="small text-secondary">{{ recurring_expense.notes }}</div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {{ recurring_expense.category.name }}
+                    {% if recurring_expense.category.is_archived %}
+                      <span class="badge text-bg-secondary">{% translate "Archivé" %}</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ recurring_expense.get_frequency_display }}</td>
+                  <td class="text-end text-nowrap">{{ recurring_expense.amount|chf }}</td>
+                  <td class="text-end text-nowrap">
+                    {% if recurring_expense.is_active %}
+                      {{ recurring_expense.yearly_amount|chf }}
+                    {% else %}
+                      –
+                    {% endif %}
+                  </td>
+                  <td class="text-nowrap">
+                    {% if recurring_expense.is_active %}
+                      {{ recurring_expense.next_due_on|date:"d.m.Y" }}
+                      {% if item.pending_count %}
+                        <a class="badge text-bg-warning text-decoration-none"
+                           href="{% url 'accounting:expense_list' %}">{% translate "À enregistrer" %}</a>
+                      {% endif %}
+                      {% if recurring_expense.ends_on %}
+                        <div class="small text-secondary">
+                          {% blocktranslate trimmed with day=recurring_expense.ends_on|date:"d.m.Y" %}
+                            Jusqu'au {{ day }}
+                          {% endblocktranslate %}
+                        </div>
+                      {% endif %}
+                    {% else %}
+                      <span class="badge text-bg-secondary">{% translate "Terminée" %}</span>
+                      <div class="small text-secondary">
+                        {% blocktranslate trimmed with day=recurring_expense.ends_on|date:"d.m.Y" %}
+                          Depuis le {{ day }}
+                        {% endblocktranslate %}
+                      </div>
+                    {% endif %}
+                  </td>
+                  <td class="text-end">{{ item.expense_count }}</td>
+                  <td class="text-end">
+                    <div class="d-inline-flex gap-2">
+                      <a class="btn btn-outline-secondary btn-sm"
+                         href="{% url 'accounting:recurring_expense_update' recurring_expense.pk %}">{% translate "Modifier" %}</a>
+                      {% if item.expense_count == 0 %}
+                        <form method="post"
+                              action="{% url 'accounting:recurring_expense_delete' recurring_expense.pk %}">
+                          {% csrf_token %}
+                          <button type="submit"
+                                  class="btn btn-outline-danger btn-sm">{% translate "Supprimer" %}</button>
+                        </form>
+                      {% endif %}
+                    </div>
+                  </td>
+                </tr>
+              {% endwith %}
+            {% endfor %}
+          </tbody>
+          <tfoot class="table-light">
+            <tr>
+              <th scope="row" colspan="4">{% translate "Coût annuel des dépenses périodiques en cours" %}</th>
+              <th class="text-end text-nowrap">{{ yearly_total|chf }}</th>
+              <td colspan="3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body text-secondary">
+        {% translate "Aucune dépense périodique pour le moment. Créez-en une pour un loyer ou un abonnement, par exemple." %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

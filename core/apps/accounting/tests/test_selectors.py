@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 
+from core.apps.accounting.models import RecurringExpense
 from core.apps.accounting.selectors import (
     LedgerEntryKind,
     expense_category_choice_list,
@@ -14,6 +15,10 @@ from core.apps.accounting.selectors import (
     income_for_fiscal_year,
     ledger_entry_list,
     ledger_entry_list_for_settled_month,
+    recurring_expense_due_list,
+    recurring_expense_list,
+    recurring_expense_list_items,
+    recurring_expense_yearly_total,
 )
 from core.apps.accounts.tests.factories import ProfessionFactory
 
@@ -23,6 +28,7 @@ from .factories import (
     ExpenseFactory,
     PaymentAllocationFactory,
     PaymentFactory,
+    RecurringExpenseFactory,
 )
 
 pytestmark = pytest.mark.django_db
@@ -198,6 +204,7 @@ def test_expense_selectors_never_return_another_professions_data():
     assert [(item.category, item.expense_count) for item in items] == [
         (own.category, 1)
     ]
+    assert items[0].recurring_expense_count == 0
     assert (
         expense_total_for_fiscal_year(profession=profession, fiscal_year=2026)
         == own.amount
@@ -222,3 +229,159 @@ def test_ledger_can_keep_only_income_or_only_expenses():
 
     assert [entry.kind for entry in income_only] == [LedgerEntryKind.INCOME]
     assert [entry.kind for entry in expenses_only] == [LedgerEntryKind.EXPENSE]
+
+
+# --- Recurring expenses -----------------------------------------------------
+
+TODAY = datetime.date(2026, 11, 29)
+
+
+def test_due_list_proposes_the_oldest_occurrence_and_counts_the_ones_behind():
+    profession = ProfessionFactory.create()
+    rent = RecurringExpenseFactory.create(
+        profession=profession, next_due_on=datetime.date(2026, 9, 1)
+    )
+    RecurringExpenseFactory.create(
+        profession=profession, next_due_on=datetime.date(2026, 11, 30)
+    )
+
+    occurrences = recurring_expense_due_list(profession=profession, today=TODAY)
+
+    assert len(occurrences) == 1
+    assert occurrences[0].recurring_expense == rent
+    assert occurrences[0].due_on == datetime.date(2026, 9, 1)
+    # September is proposed; October and November wait behind it.
+    assert occurrences[0].later_pending_count == 2
+
+
+def test_due_list_includes_an_occurrence_due_today():
+    recurring_expense = RecurringExpenseFactory.create(next_due_on=TODAY)
+
+    occurrences = recurring_expense_due_list(
+        profession=recurring_expense.profession, today=TODAY
+    )
+
+    assert [occurrence.due_on for occurrence in occurrences] == [TODAY]
+
+
+def test_due_list_stops_at_the_end_date():
+    profession = ProfessionFactory.create()
+    ending = RecurringExpenseFactory.create(
+        profession=profession,
+        next_due_on=datetime.date(2026, 8, 1),
+        ends_on=datetime.date(2026, 9, 15),
+    )
+    RecurringExpenseFactory.create(
+        profession=profession,
+        next_due_on=datetime.date(2026, 10, 1),
+        ends_on=datetime.date(2026, 9, 30),
+    )
+
+    occurrences = recurring_expense_due_list(profession=profession, today=TODAY)
+
+    # August and September fall before the end date; October does not.
+    assert [occurrence.recurring_expense for occurrence in occurrences] == [ending]
+    assert occurrences[0].later_pending_count == 1
+
+
+def test_yearly_total_adds_the_running_recurring_expenses_only():
+    profession = ProfessionFactory.create()
+    RecurringExpenseFactory.create(
+        profession=profession,
+        amount=Decimal("450.00"),
+        frequency=RecurringExpense.Frequency.MONTHLY,
+    )
+    RecurringExpenseFactory.create(
+        profession=profession,
+        amount=Decimal("90.00"),
+        frequency=RecurringExpense.Frequency.QUARTERLY,
+    )
+    RecurringExpenseFactory.create(
+        profession=profession,
+        amount=Decimal("120.00"),
+        frequency=RecurringExpense.Frequency.YEARLY,
+    )
+    RecurringExpenseFactory.create(
+        profession=profession,
+        amount=Decimal("999.00"),
+        next_due_on=datetime.date(2026, 10, 1),
+        ends_on=datetime.date(2026, 9, 30),
+    )
+
+    total = recurring_expense_yearly_total(profession=profession)
+
+    # 450 x 12 + 90 x 4 + 120 x 1; the ended one costs nothing more.
+    assert total == Decimal("5880.00")
+
+
+def test_recurring_expense_list_items_count_expenses_and_put_ended_ones_last():
+    profession = ProfessionFactory.create()
+    ended = RecurringExpenseFactory.create(
+        profession=profession,
+        next_due_on=datetime.date(2026, 7, 1),
+        ends_on=datetime.date(2026, 6, 30),
+    )
+    running = RecurringExpenseFactory.create(
+        profession=profession, next_due_on=datetime.date(2026, 12, 1)
+    )
+    ExpenseFactory.create(
+        profession=profession, category=running.category, recurring_expense=running
+    )
+    ExpenseFactory.create(profession=profession)
+
+    items = recurring_expense_list_items(profession=profession, today=TODAY)
+
+    assert [(item.recurring_expense, item.expense_count) for item in items] == [
+        (running, 1),
+        (ended, 0),
+    ]
+    assert [item.pending_count for item in items] == [0, 0]
+
+
+def test_a_december_occurrence_paid_in_january_counts_in_the_year_it_was_paid():
+    """Fiscal rule: the expense follows `paid_on`, not the due date."""
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2027, 1, 1)
+    )
+    profession = recurring_expense.profession
+    ExpenseFactory.create(
+        profession=profession,
+        category=recurring_expense.category,
+        recurring_expense=recurring_expense,
+        paid_on=datetime.date(2027, 1, 4),
+        amount=Decimal("450.00"),
+    )
+
+    total_2026 = expense_total_for_fiscal_year(profession=profession, fiscal_year=2026)
+    total_2027 = expense_total_for_fiscal_year(profession=profession, fiscal_year=2027)
+
+    assert total_2026 == Decimal("0.00")
+    assert total_2027 == Decimal("450.00")
+
+
+def test_recurring_expense_selectors_never_return_another_professions_data():
+    profession = ProfessionFactory.create()
+    own = RecurringExpenseFactory.create(
+        profession=profession,
+        next_due_on=datetime.date(2026, 11, 1),
+        amount=Decimal("50.00"),
+    )
+    foreign = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 11, 1), amount=Decimal("999.00")
+    )
+    ExpenseFactory.create(
+        profession=foreign.profession,
+        category=foreign.category,
+        recurring_expense=foreign,
+    )
+
+    assert list(recurring_expense_list(profession=profession)) == [own]
+    occurrences = recurring_expense_due_list(profession=profession, today=TODAY)
+    assert [occurrence.recurring_expense for occurrence in occurrences] == [own]
+    items = recurring_expense_list_items(profession=profession, today=TODAY)
+    assert [(item.recurring_expense, item.pending_count) for item in items] == [
+        (own, 1)
+    ]
+    assert recurring_expense_yearly_total(profession=profession) == Decimal("600.00")
+    category_items = expense_category_list_items(profession=profession)
+    assert [item.recurring_expense_count for item in category_items] == [1]

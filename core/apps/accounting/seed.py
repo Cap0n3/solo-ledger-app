@@ -18,8 +18,19 @@ from core.apps.students.models import Payer, Student
 from core.apps.students.selectors import payer_list, student_list
 from core.utils.months import month_add, month_start
 
-from .models import ExpectedPayment, ExpenseCategory, Payment, PaymentMethod
-from .selectors import expected_payment_list, expense_list, payment_list
+from .models import (
+    ExpectedPayment,
+    ExpenseCategory,
+    Payment,
+    PaymentMethod,
+    RecurringExpense,
+)
+from .selectors import (
+    expected_payment_list,
+    expense_list,
+    payment_list,
+    recurring_expense_list,
+)
 from .services import (
     AllocationInput,
     expected_payment_cancel,
@@ -29,6 +40,8 @@ from .services import (
     expense_create,
     one_off_income_create,
     payment_create,
+    recurring_expense_create,
+    recurring_expense_occurrence_record,
 )
 
 TEST_PREFIX = "[TEST] "
@@ -360,3 +373,108 @@ def seed_profession_expenses(*, profession: Profession, stdout: OutputWrapper) -
     # An archived label shows how old expenses keep a label no longer offered.
     expense_category_archive(category=categories[ARCHIVED_CATEGORY_NAME])
     stdout.write(f"Seeded '{profession.name}': {len(SEED_EXPENSES)} expenses")
+
+
+# --- Recurring expenses -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SeedRecurringExpense:
+    description: str
+    category_name: str
+    amount: Decimal
+    method: PaymentMethod
+    frequency: RecurringExpense.Frequency
+    # First occurrence and end, in months from the current one (negative: past).
+    first_due_month_offset: int
+    ends_month_offset: int | None
+    recorded_occurrences: int
+
+
+SEED_RECURRING_EXPENSES = (
+    # Two months recorded, the current one waiting to be confirmed.
+    SeedRecurringExpense(
+        description="Loyer de la salle",
+        category_name="Local",
+        amount=Decimal("450.00"),
+        method=PaymentMethod.BANK_TRANSFER,
+        frequency=RecurringExpense.Frequency.MONTHLY,
+        first_due_month_offset=-2,
+        ends_month_offset=None,
+        recorded_occurrences=2,
+    ),
+    # Nothing due yet: only the next occurrence and the yearly cost show.
+    SeedRecurringExpense(
+        description="Abonnement logiciel",
+        category_name="Informatique",
+        amount=Decimal("120.00"),
+        method=PaymentMethod.TWINT,
+        frequency=RecurringExpense.Frequency.YEARLY,
+        first_due_month_offset=2,
+        ends_month_offset=None,
+        recorded_occurrences=0,
+    ),
+    # Ended: both occurrences before the end date are recorded.
+    SeedRecurringExpense(
+        description="Assurance des instruments",
+        category_name="Matériel",
+        amount=Decimal("90.00"),
+        method=PaymentMethod.BANK_TRANSFER,
+        frequency=RecurringExpense.Frequency.QUARTERLY,
+        first_due_month_offset=-9,
+        ends_month_offset=-4,
+        recorded_occurrences=2,
+    ),
+)
+
+
+@transaction.atomic
+def seed_profession_recurring_expenses(
+    *, profession: Profession, stdout: OutputWrapper
+) -> None:
+    """Create three recurring expenses of a profession: one with an occurrence
+    waiting, one not yet due, one ended.
+
+    Idempotent: a profession that already has recurring expenses is left
+    untouched. Occurrences fall on the first of the month.
+    """
+    if recurring_expense_list(profession=profession).exists():
+        stdout.write(f"Recurring expenses of '{profession.name}' already seeded")
+        return
+    today = timezone.localdate()
+    current_month = month_start(today)
+    for seed_recurring in SEED_RECURRING_EXPENSES:
+        category = _expense_category_get_or_create(
+            profession=profession, name=seed_recurring.category_name
+        )
+        ends_on: date | None = None
+        if seed_recurring.ends_month_offset is not None:
+            ends_on = month_add(current_month, seed_recurring.ends_month_offset)
+        recurring_expense = recurring_expense_create(
+            profession=profession,
+            category=category,
+            description=TEST_PREFIX + seed_recurring.description,
+            amount=seed_recurring.amount,
+            method=seed_recurring.method,
+            frequency=seed_recurring.frequency,
+            first_due_on=month_add(
+                current_month, seed_recurring.first_due_month_offset
+            ),
+            ends_on=ends_on,
+            notes="",
+        )
+        for _index in range(seed_recurring.recorded_occurrences):
+            recurring_expense.refresh_from_db()
+            due_on = recurring_expense.next_due_on
+            recurring_expense_occurrence_record(
+                recurring_expense=recurring_expense,
+                due_on=due_on,
+                today=today,
+                paid_on=due_on,
+                amount=seed_recurring.amount,
+                method=seed_recurring.method,
+                notes="",
+            )
+    stdout.write(
+        f"Seeded '{profession.name}': {len(SEED_RECURRING_EXPENSES)} recurring expenses"
+    )

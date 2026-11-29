@@ -4,7 +4,8 @@ Le vocabulaire est fixé par le glossaire de [CLAUDE.md](../CLAUDE.md) : « acti
 `Profession` dans le code, « élève » `Student`, « formule » `Plan`, « payeur » `Payer`,
 « attribution de formule » `PlanAssignment`, « année de cours » `LessonYear`, « pause »
 `StudentPause`, « paiement attendu » `ExpectedPayment`, « paiement » ou « recette » `Payment`,
-« dépense » `Expense`, « label de dépense » `ExpenseCategory`.
+« dépense » `Expense`, « label de dépense » `ExpenseCategory`, « dépense périodique »
+`RecurringExpense`.
 
 ## Modèles et relations
 
@@ -31,6 +32,9 @@ erDiagram
     Profession ||--o{ ExpenseCategory : "définit"
     Profession ||--o{ Expense : "paie"
     ExpenseCategory ||--o{ Expense : "classe"
+    Profession ||--o{ RecurringExpense : "prévoit"
+    ExpenseCategory ||--o{ RecurringExpense : "classe"
+    RecurringExpense |o--o{ Expense : "produit"
 
     Profession {
         string name
@@ -92,6 +96,14 @@ erDiagram
         decimal amount
         string method "bank_transfer, twint, cash, other"
         string description
+    }
+    RecurringExpense {
+        string description
+        decimal amount "montant de chaque échéance"
+        string frequency "monthly, quarterly, yearly"
+        int due_day "jour d'ancrage, 1 à 31"
+        date next_due_on "plus ancienne échéance non traitée"
+        date ends_on "vide tant que la charge continue"
     }
 ```
 
@@ -317,8 +329,8 @@ au reste dû, somme au plus égale au paiement.
 
 Une dépense (`Expense`) est de l'argent réellement payé : une description, un label, une date
 de paiement, un montant, un mode de paiement de la même liste fixe que les recettes, des notes.
-Elle est toujours saisie à la main, jamais créée depuis l'import bancaire, et n'est liée à aucun
-élève. **Elle appartient à l'année fiscale de `paid_on`**, le jour où elle a été payée.
+Elle est toujours saisie ou confirmée à la main, jamais créée depuis l'import bancaire, et
+n'est liée à aucun élève. **Elle appartient à l'année fiscale de `paid_on`**, le jour où elle a été payée.
 
 Les labels (`ExpenseCategory`) appartiennent à l'activité, portent un nom unique par activité et
 se gèrent depuis la page Dépenses. Un label déjà porté par des dépenses ne se supprime pas, il
@@ -330,6 +342,55 @@ change.
 `expense_totals_by_category` additionne les dépenses d'une année fiscale par label : c'est le
 tableau « Par label » de la page Dépenses et, plus tard, la ventilation du compte
 d'exploitation.
+
+## Dépenses périodiques
+
+Une dépense périodique (`RecurringExpense`) est le gabarit d'une charge qui revient : loyer,
+abonnement, cotisation. Elle porte les mêmes champs qu'une dépense (description, label, montant,
+mode de paiement, notes), une périodicité (`Frequency` : `monthly`, `quarterly`, `yearly`), la
+prochaine échéance `next_due_on` et une date de fin facultative `ends_on`. **Ce n'est jamais une
+écriture** : rien n'entre dans la comptabilité tant que l'utilisateur n'a pas confirmé une
+échéance.
+
+Il n'y a ni tâche planifiée ni table d'échéances. `next_due_on` est un pointeur sur la plus
+ancienne échéance ni enregistrée ni ignorée, et les échéances dues se calculent à l'affichage :
+`recurring_expense_due_dates` égrène les dates de `next_due_on` à aujourd'hui, sans dépasser
+`ends_on`. `recurring_expense_due_list` en tire une ligne par gabarit (la plus ancienne échéance
+et le nombre de celles qui attendent derrière), affichée en tête de la page Dépenses.
+
+Deux services font avancer le pointeur d'un intervalle, sous verrou (`select_for_update`) :
+
+- `recurring_expense_occurrence_record` crée la dépense par `expense_create`, avec la date, le
+  montant et le mode réellement payés, et la relie à son gabarit (`Expense.recurring_expense`).
+  La description et le label viennent du gabarit.
+- `recurring_expense_occurrence_skip` n'enregistre rien.
+- `recurring_expense_occurrences_record_all` enregistre d'un coup toutes les échéances dues
+  d'un gabarit, chacune à sa date et au montant prévu, dans une seule transaction : un refus
+  (label archivé, par exemple) n'en enregistre aucune. C'est le bouton « Tout enregistrer »,
+  affiché quand plusieurs échéances attendent.
+
+Tous deux reçoivent `due_on`, l'échéance que l'utilisateur avait sous les yeux, et refusent si
+ce n'est plus `next_due_on` (double clic, onglet périmé), si l'échéance n'est pas encore
+atteinte ou si le gabarit est terminé. Les échéances se traitent donc dans l'ordre.
+
+Le jour d'ancrage `due_day` est stocké à part : `date_add_months` (`core/utils/months.py`) le
+ramène au dernier jour des mois plus courts, si bien qu'une échéance du 31 tombe le 28 février
+puis de nouveau le 31 mars. `recurring_expense_update` ne recale `due_day` que si l'utilisateur
+déplace la prochaine échéance.
+
+Le montant d'une dépense enregistrée est un instantané : modifier le gabarit ne touche que les
+échéances à venir. La dépense suit la règle fiscale habituelle, **l'année de `paid_on`**, pas
+celle de l'échéance : un loyer dû le 1er janvier et payé le 30 décembre compte dans l'année qui
+se termine.
+
+Un gabarit est actif (`is_active`) tant que `next_due_on` ne dépasse pas `ends_on`. Il ne se
+supprime que s'il n'a produit aucune dépense ; sinon on lui donne une date de fin. Un label porté
+par un gabarit ne se supprime pas non plus, et un label archivé fait refuser l'enregistrement
+d'une échéance jusqu'à sa réactivation ou au changement de label.
+
+`yearly_amount` (montant × 12 / intervalle en mois) et `recurring_expense_yearly_total` (somme
+des gabarits actifs) alimentent la colonne « Coût annuel » : une prévision, jamais un total
+fiscal.
 
 ## Écritures comptables et année fiscale
 

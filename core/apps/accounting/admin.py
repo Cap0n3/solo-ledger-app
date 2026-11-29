@@ -6,6 +6,7 @@ from .models import (
     ExpenseCategory,
     Payment,
     PaymentAllocation,
+    RecurringExpense,
 )
 
 
@@ -37,3 +38,9 @@ class ExpenseCategoryAdmin(admin.ModelAdmin[ExpenseCategory]):
 class ExpenseAdmin(admin.ModelAdmin[Expense]):
     list_display = ("paid_on", "description", "category", "amount", "method")
     list_filter = ("profession", "category", "method")
+
+
+@admin.register(RecurringExpense)
+class RecurringExpenseAdmin(admin.ModelAdmin[RecurringExpense]):
+    list_display = ("description", "category", "amount", "frequency", "next_due_on")
+    list_filter = ("profession", "frequency", "category")

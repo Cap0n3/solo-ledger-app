@@ -4,11 +4,19 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 
+from core.apps.accounting.forms import (
+    ExpenseForm,
+    OneOffIncomeForm,
+    PaymentForm,
+    RecurringExpenseForm,
+    RecurringExpenseOccurrenceForm,
+)
 from core.apps.accounting.models import (
     Expense,
     ExpenseCategory,
     Payment,
     PaymentMethod,
+    RecurringExpense,
 )
 from core.apps.accounting.selectors import expected_payment_list
 from core.apps.accounting.services import (
@@ -24,7 +32,11 @@ from core.apps.students.tests.factories import (
     StudentFactory,
 )
 
-from .factories import ExpenseCategoryFactory, ExpenseFactory
+from .factories import (
+    ExpenseCategoryFactory,
+    ExpenseFactory,
+    RecurringExpenseFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -34,6 +46,8 @@ URL_NAMES = (
     "accounting:expense_create",
     "accounting:expense_category_list",
     "accounting:expense_category_create",
+    "accounting:recurring_expense_list",
+    "accounting:recurring_expense_create",
     "accounting:payment_create",
     "accounting:one_off_income_create",
 )
@@ -926,3 +940,419 @@ def test_ledger_type_switch_keeps_one_kind_and_leaves_the_totals_alone(client):
     assert len(unknown.context["entries"]) == 2
     assert settled.context["selected_kind"] == ""
     assert "aria-current" not in settled.content.decode()
+
+
+# --- Recurring expenses -----------------------------------------------------
+
+# Occurrences are compared with the real current day: a date of 2026 is always
+# fallen due, a date of 2099 never is.
+PAST_DUE_ON = datetime.date(2026, 10, 1)
+FAR_FUTURE = datetime.date(2099, 1, 1)
+
+
+def recurring_expense_data(category, /, **overrides):
+    data = {
+        "description": "[TEST] Loyer de la salle",
+        "category": str(category.pk),
+        "amount": "450.00",
+        "method": "bank_transfer",
+        "frequency": "monthly",
+        "next_due_on": "2026-10-01",
+        "ends_on": "",
+        "notes": "",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_recurring_expense_list_shows_only_the_professions_recurring_expenses(client):
+    profession = ProfessionFactory.create()
+    RecurringExpenseFactory.create(
+        profession=profession,
+        description="[TEST] Loyer de la salle",
+        amount=Decimal("450.00"),
+        next_due_on=FAR_FUTURE,
+    )
+    RecurringExpenseFactory.create(description="[TEST] Loyer étranger")
+    client.force_login(profession.user)
+
+    response = client.get(reverse("accounting:recurring_expense_list"))
+
+    content = response.content.decode()
+    assert response.context["nav_section"] == "expenses"
+    assert response.context["yearly_total"] == Decimal("5400.00")
+    assert "[TEST] Loyer de la salle" in content
+    assert "[TEST] Loyer étranger" not in content
+
+
+def test_recurring_expense_create_adds_it_to_the_current_profession(client):
+    category = ExpenseCategoryFactory.create()
+    client.force_login(category.profession.user)
+
+    response = client.post(
+        reverse("accounting:recurring_expense_create"),
+        recurring_expense_data(category, frequency="quarterly"),
+    )
+
+    assert response.status_code == 302
+    assert response.url == reverse("accounting:recurring_expense_list")
+    recurring_expense = RecurringExpense.objects.get()
+    assert recurring_expense.profession == category.profession
+    assert recurring_expense.frequency == RecurringExpense.Frequency.QUARTERLY
+    assert recurring_expense.next_due_on == PAST_DUE_ON
+    assert recurring_expense.amount == Decimal("450.00")
+    assert not Expense.objects.exists()
+
+
+def test_recurring_expense_create_refuses_a_foreign_label_as_a_field_error(client):
+    profession = ProfessionFactory.create()
+    foreign_category = ExpenseCategoryFactory.create()
+    client.force_login(profession.user)
+
+    response = client.post(
+        reverse("accounting:recurring_expense_create"),
+        recurring_expense_data(foreign_category),
+    )
+
+    assert response.status_code == 200
+    assert "category" in response.context["form"].errors
+    assert not RecurringExpense.objects.exists()
+
+
+def test_recurring_expense_create_shows_a_refused_end_date_on_the_form(client):
+    category = ExpenseCategoryFactory.create()
+    client.force_login(category.profession.user)
+
+    response = client.post(
+        reverse("accounting:recurring_expense_create"),
+        recurring_expense_data(category, ends_on="2026-09-30"),
+    )
+
+    assert response.status_code == 200
+    assert response.context["form"].non_field_errors()
+    assert not RecurringExpense.objects.exists()
+
+
+def test_recurring_expense_update_ends_it_with_an_end_date(client):
+    recurring_expense = RecurringExpenseFactory.create(next_due_on=PAST_DUE_ON)
+    client.force_login(recurring_expense.profession.user)
+    url = reverse("accounting:recurring_expense_update", args=[recurring_expense.pk])
+
+    page = client.get(url)
+    response = client.post(
+        url,
+        recurring_expense_data(recurring_expense.category, ends_on="2026-09-30"),
+    )
+
+    assert page.context["form"].initial["next_due_on"] == PAST_DUE_ON
+    assert response.status_code == 302
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.is_active is False
+    expense_page = client.get(reverse("accounting:expense_list"))
+    assert expense_page.context["due_occurrences"] == []
+
+
+def test_expense_list_proposes_the_due_occurrences_of_the_profession_only(client):
+    profession = ProfessionFactory.create()
+    rent = RecurringExpenseFactory.create(
+        profession=profession,
+        description="[TEST] Loyer de la salle",
+        next_due_on=PAST_DUE_ON,
+    )
+    RecurringExpenseFactory.create(
+        profession=profession,
+        description="[TEST] Abonnement futur",
+        next_due_on=FAR_FUTURE,
+    )
+    RecurringExpenseFactory.create(
+        description="[TEST] Loyer étranger", next_due_on=PAST_DUE_ON
+    )
+    client.force_login(profession.user)
+
+    response = client.get(reverse("accounting:expense_list"))
+
+    occurrences = response.context["due_occurrences"]
+    content = response.content.decode()
+    assert [occurrence.recurring_expense for occurrence in occurrences] == [rent]
+    assert occurrences[0].due_on == PAST_DUE_ON
+    record_url = reverse(
+        "accounting:recurring_expense_occurrence_record", args=[rent.pk]
+    )
+    assert record_url in content
+    assert "[TEST] Abonnement futur" not in content
+    assert "[TEST] Loyer étranger" not in content
+
+
+def test_recording_an_occurrence_in_one_click_creates_the_planned_expense(client):
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=PAST_DUE_ON,
+        amount=Decimal("450.00"),
+        method=PaymentMethod.BANK_TRANSFER,
+    )
+    client.force_login(recurring_expense.profession.user)
+    url = reverse(
+        "accounting:recurring_expense_occurrence_record", args=[recurring_expense.pk]
+    )
+
+    response = client.post(url, {"due_on": "2026-10-01"})
+    repeated = client.post(url, {"due_on": "2026-10-01"})
+
+    assert response.status_code == 302
+    assert response.url == reverse("accounting:expense_list") + "?year=2026"
+    expense = Expense.objects.get()
+    assert expense.recurring_expense == recurring_expense
+    assert expense.paid_on == PAST_DUE_ON
+    assert expense.amount == Decimal("450.00")
+    assert expense.method == PaymentMethod.BANK_TRANSFER
+    # The same button posted twice records the occurrence only once.
+    assert repeated.status_code == 302
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.next_due_on == datetime.date(2026, 11, 1)
+
+
+def test_record_all_button_shows_only_when_several_occurrences_wait(client):
+    profession = ProfessionFactory.create()
+    late = RecurringExpenseFactory.create(
+        profession=profession, next_due_on=datetime.date(2026, 9, 1)
+    )
+    # A single occurrence waits: the yearly one fell due once, on 1 October.
+    single = RecurringExpenseFactory.create(
+        profession=profession,
+        next_due_on=PAST_DUE_ON,
+        frequency=RecurringExpense.Frequency.YEARLY,
+        ends_on=datetime.date(2026, 10, 31),
+    )
+    client.force_login(profession.user)
+
+    content = client.get(reverse("accounting:expense_list")).content.decode()
+
+    name = "accounting:recurring_expense_occurrences_record_all"
+    assert reverse(name, args=[late.pk]) in content
+    assert reverse(name, args=[single.pk]) not in content
+
+
+def test_recording_all_occurrences_creates_every_expense_fallen_due(client):
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 9, 1),
+        ends_on=datetime.date(2026, 11, 15),
+        amount=Decimal("450.00"),
+    )
+    client.force_login(recurring_expense.profession.user)
+
+    response = client.post(
+        reverse(
+            "accounting:recurring_expense_occurrences_record_all",
+            args=[recurring_expense.pk],
+        ),
+        {"due_on": "2026-09-01"},
+    )
+
+    assert response.status_code == 302
+    assert response.url == reverse("accounting:expense_list") + "?year=2026"
+    paid_days = Expense.objects.order_by("paid_on").values_list("paid_on", flat=True)
+    assert list(paid_days) == [
+        datetime.date(2026, 9, 1),
+        datetime.date(2026, 10, 1),
+        datetime.date(2026, 11, 1),
+    ]
+    assert (
+        client.get(reverse("accounting:expense_list")).context["due_occurrences"] == []
+    )
+
+
+def test_recording_without_a_readable_due_date_changes_nothing(client):
+    recurring_expense = RecurringExpenseFactory.create(next_due_on=PAST_DUE_ON)
+    client.force_login(recurring_expense.profession.user)
+    url = reverse(
+        "accounting:recurring_expense_occurrence_record", args=[recurring_expense.pk]
+    )
+
+    response = client.post(url, {"due_on": "not-a-date"})
+
+    assert response.status_code == 302
+    assert not Expense.objects.exists()
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.next_due_on == PAST_DUE_ON
+
+
+def test_adjusting_an_occurrence_records_the_day_and_amount_actually_paid(client):
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=PAST_DUE_ON, amount=Decimal("450.00")
+    )
+    client.force_login(recurring_expense.profession.user)
+    url = reverse(
+        "accounting:recurring_expense_occurrence_adjust", args=[recurring_expense.pk]
+    )
+
+    page = client.get(url)
+    response = client.post(
+        url,
+        {
+            "due_on": "2026-10-01",
+            "paid_on": "2026-10-05",
+            "amount": "462.50",
+            "method": "twint",
+            "notes": "[TEST] Charges incluses",
+        },
+    )
+
+    assert page.context["form"].initial["due_on"] == PAST_DUE_ON
+    assert page.context["form"].initial["amount"] == Decimal("450.00")
+    assert response.status_code == 302
+    expense = Expense.objects.get()
+    assert expense.paid_on == datetime.date(2026, 10, 5)
+    assert expense.amount == Decimal("462.50")
+    assert expense.method == PaymentMethod.TWINT
+    assert expense.notes == "[TEST] Charges incluses"
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.amount == Decimal("450.00")
+    assert recurring_expense.next_due_on == datetime.date(2026, 11, 1)
+
+
+def test_adjusting_a_stale_occurrence_shows_the_refusal_on_the_form(client):
+    recurring_expense = RecurringExpenseFactory.create(next_due_on=PAST_DUE_ON)
+    client.force_login(recurring_expense.profession.user)
+    url = reverse(
+        "accounting:recurring_expense_occurrence_adjust", args=[recurring_expense.pk]
+    )
+
+    response = client.post(
+        url,
+        {
+            "due_on": "2026-09-01",
+            "paid_on": "2026-09-01",
+            "amount": "450.00",
+            "method": "twint",
+            "notes": "",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.context["form"].non_field_errors()
+    assert not Expense.objects.exists()
+
+
+def test_adjust_page_redirects_when_no_occurrence_is_due(client):
+    recurring_expense = RecurringExpenseFactory.create(next_due_on=FAR_FUTURE)
+    client.force_login(recurring_expense.profession.user)
+
+    response = client.get(
+        reverse(
+            "accounting:recurring_expense_occurrence_adjust",
+            args=[recurring_expense.pk],
+        )
+    )
+
+    assert response.status_code == 302
+    assert response.url == reverse("accounting:expense_list")
+
+
+def test_skipping_an_occurrence_moves_on_without_an_expense(client):
+    recurring_expense = RecurringExpenseFactory.create(next_due_on=PAST_DUE_ON)
+    client.force_login(recurring_expense.profession.user)
+
+    response = client.post(
+        reverse(
+            "accounting:recurring_expense_occurrence_skip", args=[recurring_expense.pk]
+        ),
+        {"due_on": "2026-10-01"},
+    )
+
+    assert response.status_code == 302
+    assert not Expense.objects.exists()
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.next_due_on == datetime.date(2026, 11, 1)
+
+
+def test_recurring_expense_delete_is_refused_once_used(client):
+    used = RecurringExpenseFactory.create()
+    ExpenseFactory.create(
+        profession=used.profession, category=used.category, recurring_expense=used
+    )
+    unused = RecurringExpenseFactory.create(profession=used.profession)
+    client.force_login(used.profession.user)
+
+    client.post(reverse("accounting:recurring_expense_delete", args=[used.pk]))
+    client.post(reverse("accounting:recurring_expense_delete", args=[unused.pk]))
+
+    assert list(RecurringExpense.objects.all()) == [used]
+
+
+def test_label_carried_by_a_recurring_expense_cannot_be_deleted(client):
+    recurring_expense = RecurringExpenseFactory.create()
+    category = recurring_expense.category
+    client.force_login(recurring_expense.profession.user)
+
+    page = client.get(reverse("accounting:expense_category_list"))
+    client.post(reverse("accounting:expense_category_delete", args=[category.pk]))
+
+    delete_url = reverse("accounting:expense_category_delete", args=[category.pk])
+    assert delete_url not in page.content.decode()
+    assert ExpenseCategory.objects.filter(pk=category.pk).exists()
+
+
+def test_recurring_expense_pages_return_404_for_another_profession(client):
+    recurring_expense = RecurringExpenseFactory.create(next_due_on=PAST_DUE_ON)
+    client.force_login(ProfessionFactory.create().user)
+    args = [recurring_expense.pk]
+
+    get_urls = [
+        reverse("accounting:recurring_expense_update", args=args),
+        reverse("accounting:recurring_expense_occurrence_adjust", args=args),
+    ]
+    post_urls = [
+        reverse("accounting:recurring_expense_update", args=args),
+        reverse("accounting:recurring_expense_delete", args=args),
+        reverse("accounting:recurring_expense_occurrence_record", args=args),
+        reverse("accounting:recurring_expense_occurrences_record_all", args=args),
+        reverse("accounting:recurring_expense_occurrence_adjust", args=args),
+        reverse("accounting:recurring_expense_occurrence_skip", args=args),
+    ]
+    for url in get_urls:
+        assert client.get(url).status_code == 404, url
+    for url in post_urls:
+        response = client.post(url, {"due_on": "2026-10-01"})
+        assert response.status_code == 404, url
+    assert not Expense.objects.exists()
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.next_due_on == PAST_DUE_ON
+
+
+# --- Amount fields ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "form_class",
+    [
+        PaymentForm,
+        OneOffIncomeForm,
+        ExpenseForm,
+        RecurringExpenseForm,
+        RecurringExpenseOccurrenceForm,
+    ],
+)
+def test_amount_fields_let_the_browser_accept_amounts_rounded_to_5_centimes(
+    form_class,
+):
+    """A browser only accepts `min` plus a whole number of steps: a step of
+    0.05 above a minimum of 0.01 refused 15.00."""
+    attrs = form_class().fields["amount"].widget.attrs
+    minimum = Decimal(str(attrs["min"]))
+    step = Decimal(str(attrs["step"]))
+
+    assert step == Decimal("0.05")
+    for amount in (Decimal("0.05"), Decimal("15.00"), Decimal("462.50")):
+        assert (amount - minimum) % step == 0, amount
+
+
+def test_an_amount_not_rounded_to_5_centimes_is_a_field_error(client):
+    category = ExpenseCategoryFactory.create()
+    client.force_login(category.profession.user)
+
+    response = client.post(
+        reverse("accounting:expense_create"), expense_data(category, amount="9.99")
+    )
+
+    assert response.status_code == 200
+    assert "amount" in response.context["form"].errors
+    assert not Expense.objects.exists()

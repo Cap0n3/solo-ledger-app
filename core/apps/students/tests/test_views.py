@@ -86,6 +86,20 @@ def test_plan_create_rejects_a_duplicate_name_with_a_form_error(client):
     assert Plan.objects.count() == 1
 
 
+def test_plan_create_refuses_a_price_not_rounded_to_5_centimes(client):
+    profession = ProfessionFactory.create()
+    client.force_login(profession.user)
+
+    response = client.post(
+        reverse("students:plan_create"),
+        {"name": "Mensuelle", "description": "", "price": "279.99", "kind": "monthly"},
+    )
+
+    assert response.status_code == 200
+    assert "price" in response.context["form"].errors
+    assert not Plan.objects.exists()
+
+
 def test_plan_update_changes_the_price(client):
     plan = PlanFactory.create(price=Decimal("260.00"))
     client.force_login(plan.profession.user)

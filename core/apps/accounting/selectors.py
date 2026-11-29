@@ -19,7 +19,7 @@ from core.apps.students.selectors import (
     plan_assignment_list,
     student_pause_list,
 )
-from core.utils.months import month_range, month_start
+from core.utils.months import date_add_months, month_range, month_start
 
 from .models import (
     ExpectedPayment,
@@ -27,6 +27,7 @@ from .models import (
     ExpenseCategory,
     Payment,
     PaymentAllocation,
+    RecurringExpense,
 )
 
 ZERO = Decimal("0.00")
@@ -580,6 +581,13 @@ def expense_category_choice_list(
 class ExpenseCategoryListItem:
     category: ExpenseCategory
     expense_count: int
+    recurring_expense_count: int
+
+    @property
+    def is_used(self) -> bool:
+        """A label carried by an expense or a recurring expense is archived,
+        never deleted."""
+        return self.expense_count > 0 or self.recurring_expense_count > 0
 
 
 def expense_category_list_items(
@@ -594,11 +602,21 @@ def expense_category_list_items(
     counts: dict[int, int] = {}
     for row in count_rows:
         counts[row["category_id"]] = row["total"]
+    recurring_count_rows = (
+        RecurringExpense.objects.filter(profession=profession)
+        .values("category_id")
+        .annotate(total=Count("pk"))
+    )
+    recurring_counts: dict[int, int] = {}
+    for row in recurring_count_rows:
+        recurring_counts[row["category_id"]] = row["total"]
     items: list[ExpenseCategoryListItem] = []
     for category in expense_category_list(profession=profession):
         items.append(
             ExpenseCategoryListItem(
-                category=category, expense_count=counts.get(category.pk, 0)
+                category=category,
+                expense_count=counts.get(category.pk, 0),
+                recurring_expense_count=recurring_counts.get(category.pk, 0),
             )
         )
     return items
@@ -683,6 +701,130 @@ def expense_totals_by_category(
             )
         )
     return totals
+
+
+# --- Recurring expenses -----------------------------------------------------
+
+
+def recurring_expense_list(*, profession: Profession) -> QuerySet[RecurringExpense]:
+    """Recurring expenses of a profession, by next occurrence."""
+    recurring_expenses = RecurringExpense.objects.filter(profession=profession)
+    return recurring_expenses.select_related("category")
+
+
+def recurring_expense_get(
+    *, profession: Profession, recurring_expense_id: int
+) -> RecurringExpense:
+    return get_object_or_404(
+        recurring_expense_list(profession=profession), pk=recurring_expense_id
+    )
+
+
+def recurring_expense_due_dates(
+    *, recurring_expense: RecurringExpense, today: date
+) -> list[date]:
+    """Occurrences fallen due and neither recorded nor skipped, oldest first.
+
+    Business rule (SPECS « Dépenses périodiques »): an occurrence is proposed
+    once its day is reached, never ahead, and none falls after the end date.
+    """
+    last_day = today
+    if recurring_expense.ends_on is not None and recurring_expense.ends_on < today:
+        last_day = recurring_expense.ends_on
+    due_dates: list[date] = []
+    due_on = recurring_expense.next_due_on
+    while due_on <= last_day:
+        due_dates.append(due_on)
+        due_on = date_add_months(
+            due_on,
+            recurring_expense.interval_months,
+            anchor_day=recurring_expense.due_day,
+        )
+    return due_dates
+
+
+@dataclass(frozen=True)
+class DueOccurrence:
+    """The oldest occurrence of a recurring expense waiting to be recorded.
+
+    Occurrences are handled in order, so only the oldest one is proposed;
+    `later_pending_count` says how many more are waiting behind it.
+    """
+
+    recurring_expense: RecurringExpense
+    due_on: date
+    later_pending_count: int
+
+
+def recurring_expense_due_list(
+    *, profession: Profession, today: date
+) -> list[DueOccurrence]:
+    """One line per recurring expense with an occurrence fallen due, oldest first."""
+    occurrences: list[DueOccurrence] = []
+    for recurring_expense in recurring_expense_list(profession=profession):
+        due_dates = recurring_expense_due_dates(
+            recurring_expense=recurring_expense, today=today
+        )
+        if not due_dates:
+            continue
+        occurrences.append(
+            DueOccurrence(
+                recurring_expense=recurring_expense,
+                due_on=due_dates[0],
+                later_pending_count=len(due_dates) - 1,
+            )
+        )
+    return occurrences
+
+
+@dataclass(frozen=True)
+class RecurringExpenseListItem:
+    recurring_expense: RecurringExpense
+    expense_count: int
+    pending_count: int
+
+
+def recurring_expense_list_items(
+    *, profession: Profession, today: date
+) -> list[RecurringExpenseListItem]:
+    """Rows of the recurring expense list, the ended ones last, with how many
+    expenses each one has already produced and how many occurrences wait."""
+    count_rows = (
+        Expense.objects.filter(profession=profession, recurring_expense__isnull=False)
+        .values("recurring_expense_id")
+        .annotate(total=Count("pk"))
+    )
+    counts: dict[int, int] = {}
+    for row in count_rows:
+        counts[row["recurring_expense_id"]] = row["total"]
+    active_items: list[RecurringExpenseListItem] = []
+    ended_items: list[RecurringExpenseListItem] = []
+    for recurring_expense in recurring_expense_list(profession=profession):
+        due_dates = recurring_expense_due_dates(
+            recurring_expense=recurring_expense, today=today
+        )
+        item = RecurringExpenseListItem(
+            recurring_expense=recurring_expense,
+            expense_count=counts.get(recurring_expense.pk, 0),
+            pending_count=len(due_dates),
+        )
+        if recurring_expense.is_active:
+            active_items.append(item)
+        else:
+            ended_items.append(item)
+    return active_items + ended_items
+
+
+def recurring_expense_yearly_total(*, profession: Profession) -> Decimal:
+    """What the recurring expenses still running cost over twelve months.
+
+    A forecast, not a fiscal total: nothing here is a ledger entry.
+    """
+    total = ZERO
+    for recurring_expense in recurring_expense_list(profession=profession):
+        if recurring_expense.is_active:
+            total += recurring_expense.yearly_amount
+    return total
 
 
 # --- Ledger -----------------------------------------------------------------

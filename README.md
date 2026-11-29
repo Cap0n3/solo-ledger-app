@@ -45,7 +45,8 @@ Chaque activité reçoit aussi ses formules (celles des exemples de `SPECS.md`),
 cours (2025-2026 et 2026-2027), une douzaine d'élèves aux noms fictifs préfixés `[TEST]`, et des
 payeurs dont une famille avec formule famille. Elle reçoit aussi des paiements couvrant les cas
 courants (payé à temps, payé en retard, partiel, avoir, arriéré), une recette ponctuelle, des
-labels de dépense et une douzaine de dépenses réparties sur deux années fiscales.
+labels de dépense, une douzaine de dépenses réparties sur deux années fiscales et trois
+dépenses périodiques (une échéance à enregistrer, une à venir, une terminée).
 
 Ces données sont fictives et clairement identifiées par le préfixe `[TEST]`. La commande ne
 fonctionne que si `SEED_ALLOWED` est vrai dans les settings (développement et tests uniquement).

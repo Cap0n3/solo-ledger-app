@@ -7,6 +7,7 @@ from core.apps.accounting.models import (
     Expense,
     ExpenseCategory,
     Payment,
+    RecurringExpense,
 )
 from core.apps.accounts.management.commands.seed import SEED_PASSWORD
 from core.apps.accounts.models import LessonYear, Profession, User
@@ -54,14 +55,23 @@ def test_seed_is_idempotent_and_creates_usable_accounts(settings):
     assert all(income.label.startswith("[TEST]") for income in one_off_incomes)
     assert ExpenseCategory.objects.filter(profession=guitar).count() == 6
     assert ExpenseCategory.objects.filter(profession=guitar, is_archived=True).exists()
-    assert Expense.objects.filter(profession=guitar).count() == 12
-    assert Expense.objects.filter(profession=singing).count() == 12
+    # Twelve expenses entered by hand, four recorded from recurring expenses.
+    assert Expense.objects.filter(profession=guitar).count() == 16
+    assert Expense.objects.filter(profession=singing).count() == 16
+    assert RecurringExpense.objects.filter(profession=guitar).count() == 3
+    recorded = Expense.objects.filter(recurring_expense__isnull=False)
+    assert recorded.filter(profession=guitar).count() == 4
+    assert all(
+        recurring_expense.description.startswith("[TEST]")
+        for recurring_expense in RecurringExpense.objects.all()
+    )
     assert all(
         expense.description.startswith("[TEST]") for expense in Expense.objects.all()
     )
     call_command("seed")
     assert Payment.objects.count() == payment_count
-    assert Expense.objects.count() == 24
+    assert Expense.objects.count() == 32
+    assert RecurringExpense.objects.count() == 6
     guitar_user = User.objects.get(username="test_guitar")
     assert guitar_user.check_password(SEED_PASSWORD)
     assert guitar_user.first_name.startswith("[TEST]")

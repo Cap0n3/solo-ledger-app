@@ -6,7 +6,11 @@ from django.http import QueryDict
 from django.utils.translation import gettext_lazy as _
 
 from core.apps.accounts.models import Profession
-from core.utils.forms import MonthField
+from core.utils.forms import (
+    ROUNDING_STEP,
+    MonthField,
+    validate_rounded_to_five_centimes,
+)
 
 from .models import Payer, Plan, Student
 from .selectors import payer_list, plan_assignable_list
@@ -30,8 +34,9 @@ class PlanForm(forms.Form):
         max_digits=10,
         decimal_places=2,
         min_value=Decimal("0"),
+        validators=[validate_rounded_to_five_centimes],
         widget=forms.NumberInput(
-            attrs={"class": "form-control", "step": "0.01", "min": "0"}
+            attrs={"class": "form-control", "step": str(ROUNDING_STEP), "min": "0"}
         ),
     )
     kind = forms.ChoiceField(

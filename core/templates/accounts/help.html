@@ -758,6 +758,116 @@
               {% endblocktranslate %}
             </p>
           </div>
+          <h3 class="h6 fw-semibold">{% translate "Les dépenses périodiques" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un loyer, un abonnement ou une cotisation reviennent à date fixe. Plutôt que de les
+              ressaisir à chaque fois, décrivez-les une seule fois depuis « Dépenses périodiques », avec
+              leur montant, leur label, leur périodicité (mensuelle, trimestrielle ou annuelle) et la
+              date de la première échéance. Les échéances suivantes tombent le même jour du mois. Une
+              dépense périodique n'ajoute rien à votre comptabilité par elle-même. Elle vous rappelle
+              seulement, le moment venu, qu'une dépense est à enregistrer.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous louez une salle 450 CHF par mois, prélevés le 1er. Créez la dépense périodique
+                « Loyer de la salle », label « Local », 450 CHF, périodicité mensuelle, première échéance
+                le 1er octobre. Pour une cotisation de 120 CHF payée chaque mois de janvier, choisissez
+                la périodicité annuelle et une première échéance en janvier. Une échéance prévue le 31
+                tombe le dernier jour des mois plus courts, par exemple le 28 février.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Enregistrer, ajuster ou ignorer une échéance" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Dès qu'une échéance est atteinte, elle apparaît en haut de la page Dépenses, dans le
+              cadre « Dépenses périodiques à enregistrer ». « Enregistrer » crée la dépense à la date de
+              l'échéance et au montant prévu. « Ajuster » ouvre la dépense pour corriger la date, le
+              montant ou le mode de paiement avant de l'enregistrer. « Ignorer » passe à l'échéance
+              suivante sans rien enregistrer, pour un mois où vous n'avez rien payé. Tant que vous
+              n'avez pas cliqué, rien ne figure dans la comptabilité.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Le 1er novembre, le loyer de 450 CHF vous est proposé. S'il a bien été prélevé, cliquez
+                sur « Enregistrer ». Si le propriétaire a ajouté 12.50 CHF de charges et prélevé le 5,
+                cliquez sur « Ajuster » et saisissez 462.50 CHF au 5 novembre. Si la salle était fermée
+                et le mois offert, cliquez sur « Ignorer ».
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Plusieurs échéances en attente" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Si vous n'ouvrez pas l'application pendant un moment, les échéances s'accumulent. Le
+              cadre propose la plus ancienne et indique combien d'autres attendent derrière elle. Vous
+              pouvez les traiter une par une, ou cliquer sur « Tout enregistrer » pour créer d'un coup
+              toutes les dépenses en attente de cette ligne, chacune à la date de son échéance et au
+              montant prévu. Si l'une d'elles diffère, ajustez-la ou ignorez-la d'abord, puis
+              enregistrez le reste. De même, une dépense périodique créée avec une première échéance
+              déjà passée vous propose toutes les échéances depuis cette date.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous revenez début décembre sans avoir rien enregistré depuis septembre. Le loyer du
+                1er octobre vous est proposé, avec la mention « 2 autres échéances en attente ». Si
+                les trois loyers ont été prélevés normalement, cliquez sur « Tout enregistrer » et les
+                trois dépenses de 450 CHF sont créées, au 1er octobre, au 1er novembre et au
+                1er décembre. Si celui de novembre était de 462.50 CHF, enregistrez octobre, ajustez
+                novembre, puis enregistrez décembre.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Changer le montant ou arrêter une dépense périodique" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Modifier une dépense périodique ne change que les échéances à venir. Les dépenses déjà
+              enregistrées gardent leur montant. Pour arrêter une dépense périodique, indiquez une date
+              de fin. Plus aucune échéance n'est proposée après cette date et la dépense périodique est
+              marquée « Terminée ». Elle ne peut être supprimée que si aucune dépense n'a été
+              enregistrée à partir d'elle. Une dépense que vous supprimez après l'avoir enregistrée ne
+              vous est pas proposée une seconde fois. Ressaisissez-la à la main si besoin.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Votre loyer passe de 450 à 480 CHF en janvier. Modifiez le montant de la dépense
+                périodique. Les loyers d'octobre à décembre restent à 450 CHF, celui de janvier vous
+                sera proposé à 480 CHF. Si vous quittez la salle fin juin, saisissez le 30 juin comme
+                date de fin. Le loyer du 1er juillet ne vous sera pas proposé.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Le coût annuel" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              La page « Dépenses périodiques » indique pour chacune sa prochaine échéance et ce qu'elle
+              coûte sur douze mois, puis le total de celles qui sont en cours. C'est une estimation
+              pour vous aider à prévoir. Seules les dépenses enregistrées comptent dans la comptabilité.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Un loyer de 450 CHF par mois coûte 5 400 CHF par an, une assurance de 90 CHF par
+                trimestre 360 CHF et une cotisation annuelle 120 CHF. Le coût annuel de vos dépenses
+                périodiques est de 5 880 CHF.
+              {% endblocktranslate %}
+            </p>
+          </div>
         </div>
       </section>
       <section id="settings" class="card help-section mb-4">

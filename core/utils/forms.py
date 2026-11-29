@@ -1,15 +1,32 @@
 """Form helpers shared across apps."""
 
 from datetime import date
+from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.dates import MONTHS
+from django.utils.translation import gettext_lazy as _
 from django_stubs_ext import StrOrPromise
 
 YEARS_BEFORE = 3
 YEARS_AFTER = 2
+# Amounts are rounded to 5 centimes, the smallest Swiss coin.
+ROUNDING_STEP = Decimal("0.05")
+
+
+def validate_rounded_to_five_centimes(value: Decimal) -> None:
+    """Business rule (SPECS « Modes de paiement »): an amount entered by hand
+    is rounded to 5 centimes."""
+    if value % ROUNDING_STEP != 0:
+        raise ValidationError(
+            _(
+                "Le montant doit être arrondi aux 5 centimes, par exemple 12.35 "
+                "ou 12.40."
+            ),
+            code="not_rounded_to_five_centimes",
+        )
 
 
 def add_service_errors(form: forms.Form, error: ValidationError) -> None:

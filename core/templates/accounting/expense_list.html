@@ -6,6 +6,8 @@
   <a class="btn btn-primary"
      href="{% url 'accounting:expense_create' %}">{% translate "Saisir une dépense" %}</a>
   <a class="btn btn-outline-primary"
+     href="{% url 'accounting:recurring_expense_list' %}">{% translate "Dépenses périodiques" %}</a>
+  <a class="btn btn-outline-primary"
      href="{% url 'accounting:expense_category_list' %}">{% translate "Gérer les labels" %}</a>
 {% endblock page_actions %}
 {% block content %}
@@ -14,6 +16,85 @@
       {% translate "Commencez par créer vos labels de dépense, par exemple « Informatique » ou « Publicité »." %}
       <a class="alert-link"
          href="{% url 'accounting:expense_category_create' %}">{% translate "Créer un label" %}</a>
+    </div>
+  {% endif %}
+  {% if due_occurrences %}
+    <div class="card border-warning mb-4">
+      <div class="card-header fw-semibold">{% translate "Dépenses périodiques à enregistrer" %}</div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th scope="col">{% translate "Échéance" %}</th>
+              <th scope="col">{% translate "Description" %}</th>
+              <th scope="col">{% translate "Label" %}</th>
+              <th scope="col" class="text-end">{% translate "Montant" %}</th>
+              <th scope="col" class="text-end">{% translate "Actions" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for occurrence in due_occurrences %}
+              {% with recurring_expense=occurrence.recurring_expense %}
+                <tr>
+                  <td class="text-nowrap">{{ occurrence.due_on|date:"d.m.Y" }}</td>
+                  <td>
+                    {{ recurring_expense.description }}
+                    {% if occurrence.later_pending_count %}
+                      <div class="small text-secondary">
+                        {% blocktranslate trimmed count counter=occurrence.later_pending_count %}
+                          1 autre échéance en attente
+                        {% plural %}
+                          {{ counter }} autres échéances en attente
+                        {% endblocktranslate %}
+                      </div>
+                    {% endif %}
+                  </td>
+                  <td>{{ recurring_expense.category.name }}</td>
+                  <td class="text-end text-nowrap fw-semibold">{{ recurring_expense.amount|chf }}</td>
+                  <td class="text-end">
+                    <div class="d-inline-flex gap-2">
+                      <form method="post"
+                            action="{% url 'accounting:recurring_expense_occurrence_record' recurring_expense.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden"
+                               name="due_on"
+                               value="{{ occurrence.due_on|date:'Y-m-d' }}">
+                        <button type="submit"
+                                class="btn btn-primary btn-sm">{% translate "Enregistrer" %}</button>
+                      </form>
+                      {% if occurrence.later_pending_count %}
+                        <form method="post"
+                              action="{% url 'accounting:recurring_expense_occurrences_record_all' recurring_expense.pk %}">
+                          {% csrf_token %}
+                          <input type="hidden"
+                                 name="due_on"
+                                 value="{{ occurrence.due_on|date:'Y-m-d' }}">
+                          <button type="submit"
+                                  class="btn btn-outline-primary btn-sm">{% translate "Tout enregistrer" %}</button>
+                        </form>
+                      {% endif %}
+                      <a class="btn btn-outline-secondary btn-sm"
+                         href="{% url 'accounting:recurring_expense_occurrence_adjust' recurring_expense.pk %}">{% translate "Ajuster" %}</a>
+                      <form method="post"
+                            action="{% url 'accounting:recurring_expense_occurrence_skip' recurring_expense.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden"
+                               name="due_on"
+                               value="{{ occurrence.due_on|date:'Y-m-d' }}">
+                        <button type="submit"
+                                class="btn btn-outline-secondary btn-sm">{% translate "Ignorer" %}</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              {% endwith %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card-footer small text-secondary">
+        {% translate "« Enregistrer » crée la dépense à la date de l'échéance et au montant prévu. « Tout enregistrer » fait de même pour toutes les échéances en attente de la ligne. « Ajuster » permet de corriger la date ou le montant. « Ignorer » passe à l'échéance suivante sans rien enregistrer." %}
+      </div>
     </div>
   {% endif %}
   <div class="card mb-4">
@@ -127,6 +208,9 @@
                 <td class="text-nowrap">{{ expense.paid_on|date:"d.m.Y" }}</td>
                 <td>
                   {{ expense.description }}
+                  {% if expense.recurring_expense_id %}
+                    <span class="badge text-bg-light border">{% translate "Périodique" %}</span>
+                  {% endif %}
                   {% if expense.notes %}<div class="small text-secondary">{{ expense.notes }}</div>{% endif %}
                 </td>
                 <td>{{ expense.category.name }}</td>

@@ -14,6 +14,7 @@ from core.apps.accounting.models import (
     Payment,
     PaymentAllocation,
     PaymentMethod,
+    RecurringExpense,
 )
 from core.apps.accounts.tests.factories import ProfessionFactory
 from core.apps.students.tests.factories import (
@@ -98,3 +99,19 @@ class ExpenseFactory(DjangoModelFactory[Expense]):
     amount = Decimal("45.00")
     method = PaymentMethod.TWINT
     description = "[TEST] Software subscription"
+
+
+class RecurringExpenseFactory(DjangoModelFactory[RecurringExpense]):
+    class Meta:
+        model = RecurringExpense
+
+    profession = factory.SubFactory(ProfessionFactory)
+    category = factory.SubFactory(
+        ExpenseCategoryFactory, profession=factory.SelfAttribute("..profession")
+    )
+    description = "[TEST] Room rent"
+    amount = Decimal("450.00")
+    method = PaymentMethod.BANK_TRANSFER
+    frequency = RecurringExpense.Frequency.MONTHLY
+    next_due_on = datetime.date(2026, 10, 1)
+    due_day = factory.LazyAttribute(lambda recurring: recurring.next_due_on.day)

@@ -364,3 +364,100 @@ totaux ne changent pas. Le sélecteur disparaît en vue « Mois réglé ». Éca
 liste déroulante dans la barre des filtres (il faut l'ouvrir pour voir ce qui est actif) et des
 cartes de totaux cliquables (rien n'indique qu'elles se cliquent, et il manque le retour à
 « Tout »).
+
+## Préparation de la tranche 3 bis, dépenses périodiques (29 novembre 2026)
+
+**Une tranche insérée avant l'import bancaire.**
+Les loyers et abonnements se ressaisissaient chaque mois et rien ne signalait un oubli. La
+spécification reçoit un paragraphe « Dépenses périodiques » et la règle « saisies
+manuellement » devient « saisies ou confirmées manuellement ». Écarté : attendre la fin des
+tranches prévues.
+
+**Une échéance se confirme, elle ne s'enregistre jamais seule.**
+Une écriture n'existe que pour de l'argent réellement payé. Une échéance atteinte est proposée
+préremplie ; un clic l'enregistre telle quelle, « Ajuster » corrige d'abord la date, le montant
+ou le mode. Écartées : la création automatique à la date d'échéance (une écriture pourrait
+exister sans que l'argent soit parti, après une résiliation ou un changement de tarif) et un
+simple gabarit sans échéance (rien ne signalerait un mois oublié).
+
+**Trois périodicités : mensuelle, trimestrielle, annuelle.**
+Elles couvrent les loyers, les factures trimestrielles et les cotisations annuelles. Écarté : un
+intervalle libre « tous les N mois », plus souple mais moins lisible dans le formulaire.
+
+**Prévision limitée à la prochaine échéance et au coût annuel.**
+La liste des dépenses périodiques montre ce que chacune coûte sur douze mois et le total des
+charges en cours. Écarté : un calendrier des douze prochains mois, qui n'apporte rien au suivi
+fiscal et pourra s'ajouter avec le tableau de bord.
+
+**Une échéance peut être ignorée.**
+Un mois offert ou non prélevé se passe sans créer de dépense. Écarté : obliger à enregistrer
+puis supprimer.
+
+**Une dépense périodique appartient à une seule activité.**
+Comme toute dépense. Un loyer partagé entre deux activités se saisit dans chacune avec sa part.
+Écartée : une clé de répartition entre activités.
+
+**L'import bancaire reste étranger aux dépenses.**
+Les débits demeurent ignorés à la tranche 4. Rapprocher les prélèvements des dépenses
+périodiques serait une évolution distincte.
+
+## Tranche 3 bis, dépenses périodiques (29 novembre 2026)
+
+**Un pointeur `next_due_on`, pas de table d'échéances.**
+Enregistrer ou ignorer avance la date d'un intervalle ; les échéances dues se calculent à
+l'affichage. Conséquences acceptées : les échéances se traitent dans l'ordre, une échéance
+ignorée ne laisse qu'une ligne de log, et supprimer une dépense ne repropose pas son échéance.
+Écartée : une table `RecurringExpenseOccurrence` synchronisée comme `ExpectedPayment`, lourde
+pour un simple rappel.
+
+**Aucune tâche planifiée.**
+Le calcul se fait quand la page Dépenses s'affiche. Écartés : Celery ou un cron, hors de la
+pile retenue.
+
+**Le jour d'ancrage `due_day` est stocké à part.**
+Sans lui, une échéance du 31 ramenée au 28 février resterait au 28. Il n'est recalé que lorsque
+l'utilisateur déplace lui-même la prochaine échéance. Écarté : le déduire de `next_due_on`.
+
+**L'échéance visée voyage avec le formulaire.**
+Les boutons postent `due_on` ; le service verrouille la ligne et refuse si ce n'est plus la
+prochaine échéance. Un double clic n'enregistre donc qu'une dépense. Écarté : agir sur « la
+prochaine échéance » sans la nommer.
+
+**Une échéance ne s'enregistre qu'une fois sa date atteinte.**
+Une dépense payée d'avance se saisit à la main. Écarté : proposer la prochaine échéance en
+permanence, au risque d'enregistrer de l'argent pas encore payé.
+
+**La dépense garde la description et le label du gabarit.**
+« Ajuster » ne propose que ce qui varie d'une fois à l'autre : date, montant, mode, notes. La
+dépense enregistrée reste modifiable ensuite comme n'importe quelle autre. Écarté : rouvrir le
+formulaire de dépense complet à chaque échéance.
+
+**Un gabarit utilisé se termine, il ne se supprime pas.**
+Même règle que les labels : la suppression n'est possible que si aucune dépense n'en est issue,
+sinon on saisit une date de fin. La clé `Expense.recurring_expense` est protégée. Écartée : une
+suppression qui détacherait les dépenses de leur origine.
+
+**Un label porté par un gabarit ne se supprime pas ; archivé, il bloque l'enregistrement.**
+Le message invite à réactiver le label ou à en choisir un autre sur la dépense périodique.
+Écarté : enregistrer malgré tout sous un label archivé, contraire à la règle des dépenses.
+
+**Les échéances dues s'affichent sur la page Dépenses, pas dans la comptabilité.**
+Un cadre en tête de liste, quelle que soit l'année fiscale affichée, avec les trois boutons. La
+gestion des gabarits s'ouvre par « Dépenses périodiques », à côté de « Gérer les labels ».
+Écarté : les mêler aux écritures, qui ne montrent que de l'argent réellement payé.
+
+**Les montants saisis sont arrondis aux 5 centimes.**
+Le navigateur compte les pas à partir du minimum : avec un minimum de 0.01 et un pas de 0.05,
+Chrome refusait 15.00 ou 450.00 dans les formulaires de paiement et de dépense, défaut présent
+depuis la tranche 2 et découvert en testant cette tranche. Le pas reste 0.05 et le minimum
+passe à 0.05 ; le formulaire refuse aussi côté serveur un montant comme 9.99, avec un message
+qui demande de l'arrondir. La même règle s'applique au prix d'une formule, pour que les
+paiements attendus qui en découlent restent sur la grille des 5 centimes. Écarté : un pas de 0.01, qui acceptait tous les centimes alors que
+les montants se règlent arrondis aux 5 centimes.
+
+**« Tout enregistrer » confirme les échéances en retard d'une ligne.**
+Après une longue absence, chaque échéance demandait un clic et un rechargement. Le bouton,
+affiché quand plusieurs échéances d'une même dépense périodique attendent, les enregistre
+ensemble à leur date et au montant prévu ; la confirmation reste un geste de l'utilisateur.
+Écartés : un bouton global pour toutes les dépenses périodiques (on validerait sans regarder
+ligne par ligne) et des cases à cocher par échéance (interface lourde pour un cas rare).

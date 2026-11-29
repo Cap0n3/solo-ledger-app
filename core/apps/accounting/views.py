@@ -11,6 +11,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import ngettext
 from django.views.decorators.http import require_POST
 
 from core.apps.accounts.decorators import profession_required
@@ -26,10 +27,20 @@ from .forms import (
     ExpectedPaymentCancelForm,
     ExpenseCategoryForm,
     ExpenseForm,
+    OccurrenceReferenceForm,
     OneOffIncomeForm,
     PaymentForm,
+    RecurringExpenseForm,
+    RecurringExpenseOccurrenceForm,
 )
-from .models import ExpectedPayment, Expense, ExpenseCategory, Payment, PaymentMethod
+from .models import (
+    ExpectedPayment,
+    Expense,
+    ExpenseCategory,
+    Payment,
+    PaymentMethod,
+    RecurringExpense,
+)
 from .selectors import AllocatableMonth, AllocationProposal
 
 ACTION_SAVE = "save"
@@ -335,6 +346,9 @@ def expense_list(request: ProfessionHttpRequest) -> HttpResponse:
         "expense_total": expense_total,
         "fiscal_year_expense_total": fiscal_year_expense_total,
         "category_totals": category_totals,
+        "due_occurrences": selectors.recurring_expense_due_list(
+            profession=request.profession, today=today
+        ),
     }
     return render(request, "accounting/expense_list.html", context)
 
@@ -430,6 +444,281 @@ def expense_delete(request: ProfessionHttpRequest, expense_id: int) -> HttpRespo
         "cancel_url": back_url,
     }
     return render(request, "accounting/expense_confirm_delete.html", context)
+
+
+# --- Recurring expenses -----------------------------------------------------
+
+
+@profession_required
+def recurring_expense_list(request: ProfessionHttpRequest) -> HttpResponse:
+    """Recurring expenses with their next occurrence and what they cost a year."""
+    profession = request.profession
+    context = {
+        "page_title": _("Dépenses périodiques"),
+        "page_subtitle": _("Loyers, abonnements et autres dépenses qui reviennent"),
+        "items": selectors.recurring_expense_list_items(
+            profession=profession, today=timezone.localdate()
+        ),
+        "yearly_total": selectors.recurring_expense_yearly_total(profession=profession),
+    }
+    return render(request, "accounting/recurring_expense_list.html", context)
+
+
+def _recurring_expense_form_response(
+    request: ProfessionHttpRequest, *, recurring_expense: RecurringExpense | None
+) -> HttpResponse:
+    profession = request.profession
+    is_update = recurring_expense is not None
+    current_category = (
+        recurring_expense.category if recurring_expense is not None else None
+    )
+    if request.method == "POST":
+        form = RecurringExpenseForm.for_profession(
+            profession,
+            data=request.POST,
+            current_category=current_category,
+            is_update=is_update,
+        )
+        if form.is_valid():
+            fields = form.cleaned_data
+            try:
+                if recurring_expense is None:
+                    services.recurring_expense_create(
+                        profession=profession,
+                        category=fields["category"],
+                        description=fields["description"],
+                        amount=fields["amount"],
+                        method=fields["method"],
+                        frequency=fields["frequency"],
+                        first_due_on=fields["next_due_on"],
+                        ends_on=fields["ends_on"],
+                        notes=fields["notes"],
+                    )
+                else:
+                    services.recurring_expense_update(
+                        recurring_expense=recurring_expense,
+                        category=fields["category"],
+                        description=fields["description"],
+                        amount=fields["amount"],
+                        method=fields["method"],
+                        frequency=fields["frequency"],
+                        next_due_on=fields["next_due_on"],
+                        ends_on=fields["ends_on"],
+                        notes=fields["notes"],
+                    )
+            except ValidationError as error:
+                add_service_errors(form, error)
+            else:
+                messages.success(request, _("Dépense périodique enregistrée."))
+                return redirect("accounting:recurring_expense_list")
+    elif recurring_expense is None:
+        form = RecurringExpenseForm.for_profession(
+            profession, initial={"next_due_on": timezone.localdate()}
+        )
+    else:
+        form = RecurringExpenseForm.for_recurring_expense(recurring_expense)
+    has_categories = selectors.expense_category_choice_list(
+        profession=profession, include=current_category
+    ).exists()
+    context = {
+        "page_title": (
+            _("Nouvelle dépense périodique")
+            if recurring_expense is None
+            else recurring_expense.description
+        ),
+        "page_subtitle": (
+            _("Dépenses périodiques")
+            if recurring_expense is None
+            else _("Modifier la dépense périodique")
+        ),
+        "form": form,
+        "has_categories": has_categories,
+    }
+    return render(request, "accounting/recurring_expense_form.html", context)
+
+
+@profession_required
+def recurring_expense_create(request: ProfessionHttpRequest) -> HttpResponse:
+    return _recurring_expense_form_response(request, recurring_expense=None)
+
+
+@profession_required
+def recurring_expense_update(
+    request: ProfessionHttpRequest, recurring_expense_id: int
+) -> HttpResponse:
+    recurring_expense = selectors.recurring_expense_get(
+        profession=request.profession, recurring_expense_id=recurring_expense_id
+    )
+    return _recurring_expense_form_response(
+        request, recurring_expense=recurring_expense
+    )
+
+
+@profession_required
+@require_POST
+def recurring_expense_delete(
+    request: ProfessionHttpRequest, recurring_expense_id: int
+) -> HttpResponse:
+    recurring_expense = selectors.recurring_expense_get(
+        profession=request.profession, recurring_expense_id=recurring_expense_id
+    )
+    try:
+        services.recurring_expense_delete(recurring_expense=recurring_expense)
+    except ValidationError as error:
+        for message in error.messages:
+            messages.error(request, message)
+    else:
+        messages.success(request, _("Dépense périodique supprimée."))
+    return redirect("accounting:recurring_expense_list")
+
+
+def _posted_due_on(request: ProfessionHttpRequest) -> date | None:
+    """The occurrence a POST-only button was shown for, if it can be read."""
+    form = OccurrenceReferenceForm(request.POST)
+    if not form.is_valid():
+        return None
+    due_on: date = form.cleaned_data["due_on"]
+    return due_on
+
+
+@profession_required
+@require_POST
+def recurring_expense_occurrence_record(
+    request: ProfessionHttpRequest, recurring_expense_id: int
+) -> HttpResponse:
+    """Record an occurrence as planned: paid on its due date, for the amount
+    and by the method of the recurring expense."""
+    recurring_expense = selectors.recurring_expense_get(
+        profession=request.profession, recurring_expense_id=recurring_expense_id
+    )
+    due_on = _posted_due_on(request)
+    if due_on is None:
+        messages.error(request, _("Cette échéance n'a pas pu être retrouvée."))
+        return redirect("accounting:expense_list")
+    try:
+        expense = services.recurring_expense_occurrence_record(
+            recurring_expense=recurring_expense,
+            due_on=due_on,
+            today=timezone.localdate(),
+            paid_on=due_on,
+            amount=recurring_expense.amount,
+            method=PaymentMethod(recurring_expense.method),
+            notes="",
+        )
+    except ValidationError as error:
+        for message in error.messages:
+            messages.error(request, message)
+        return redirect("accounting:expense_list")
+    messages.success(request, _("Dépense enregistrée."))
+    return redirect(_expense_list_url(fiscal_year=expense.fiscal_year))
+
+
+@profession_required
+def recurring_expense_occurrence_adjust(
+    request: ProfessionHttpRequest, recurring_expense_id: int
+) -> HttpResponse:
+    """Record an occurrence after correcting the day, the amount or the method."""
+    recurring_expense = selectors.recurring_expense_get(
+        profession=request.profession, recurring_expense_id=recurring_expense_id
+    )
+    today = timezone.localdate()
+    if request.method == "POST":
+        form = RecurringExpenseOccurrenceForm(request.POST)
+        if form.is_valid():
+            fields = form.cleaned_data
+            try:
+                expense = services.recurring_expense_occurrence_record(
+                    recurring_expense=recurring_expense,
+                    due_on=fields["due_on"],
+                    today=today,
+                    paid_on=fields["paid_on"],
+                    amount=fields["amount"],
+                    method=fields["method"],
+                    notes=fields["notes"],
+                )
+            except ValidationError as error:
+                add_service_errors(form, error)
+            else:
+                messages.success(request, _("Dépense enregistrée."))
+                return redirect(_expense_list_url(fiscal_year=expense.fiscal_year))
+    else:
+        due_dates = selectors.recurring_expense_due_dates(
+            recurring_expense=recurring_expense, today=today
+        )
+        if not due_dates:
+            messages.error(request, _("Aucune échéance n'est à enregistrer."))
+            return redirect("accounting:expense_list")
+        form = RecurringExpenseOccurrenceForm.for_occurrence(
+            recurring_expense=recurring_expense, due_on=due_dates[0]
+        )
+    context = {
+        "page_title": recurring_expense.description,
+        "page_subtitle": _("Enregistrer une échéance"),
+        "form": form,
+        "recurring_expense": recurring_expense,
+    }
+    return render(request, "accounting/recurring_expense_occurrence_form.html", context)
+
+
+@profession_required
+@require_POST
+def recurring_expense_occurrences_record_all(
+    request: ProfessionHttpRequest, recurring_expense_id: int
+) -> HttpResponse:
+    """Record every occurrence fallen due of a recurring expense, as planned."""
+    recurring_expense = selectors.recurring_expense_get(
+        profession=request.profession, recurring_expense_id=recurring_expense_id
+    )
+    due_on = _posted_due_on(request)
+    if due_on is None:
+        messages.error(request, _("Cette échéance n'a pas pu être retrouvée."))
+        return redirect("accounting:expense_list")
+    try:
+        expenses = services.recurring_expense_occurrences_record_all(
+            recurring_expense=recurring_expense,
+            due_on=due_on,
+            today=timezone.localdate(),
+        )
+    except ValidationError as error:
+        for message in error.messages:
+            messages.error(request, message)
+        return redirect("accounting:expense_list")
+    expense_count = len(expenses)
+    success_message = ngettext(
+        "%(count)d dépense enregistrée.",
+        "%(count)d dépenses enregistrées.",
+        expense_count,
+    ) % {"count": expense_count}
+    messages.success(request, success_message)
+    # The most recent expense decides which fiscal year the list opens on.
+    return redirect(_expense_list_url(fiscal_year=expenses[-1].fiscal_year))
+
+
+@profession_required
+@require_POST
+def recurring_expense_occurrence_skip(
+    request: ProfessionHttpRequest, recurring_expense_id: int
+) -> HttpResponse:
+    """Skip an occurrence that was not paid."""
+    recurring_expense = selectors.recurring_expense_get(
+        profession=request.profession, recurring_expense_id=recurring_expense_id
+    )
+    due_on = _posted_due_on(request)
+    if due_on is None:
+        messages.error(request, _("Cette échéance n'a pas pu être retrouvée."))
+        return redirect("accounting:expense_list")
+    try:
+        services.recurring_expense_occurrence_skip(
+            recurring_expense=recurring_expense,
+            due_on=due_on,
+            today=timezone.localdate(),
+        )
+    except ValidationError as error:
+        for message in error.messages:
+            messages.error(request, message)
+    else:
+        messages.success(request, _("Échéance ignorée."))
+    return redirect("accounting:expense_list")
 
 
 # --- Monthly payments -------------------------------------------------------

@@ -61,7 +61,7 @@ core/                  # Python package: settings module is core.config.settings
 ├── apps/              # one Django app per business domain
 │   ├── accounts/      # User, Profession, LessonYear (profession settings), data-separation helpers, seed command
 │   ├── students/      # Plan, Payer, Student, PlanAssignment
-│   ├── accounting/    # ExpectedPayment, Payment, PaymentAllocation, ExpenseCategory, Expense
+│   ├── accounting/    # ExpectedPayment, Payment, PaymentAllocation, ExpenseCategory, Expense, RecurringExpense
 │   ├── bank_imports/
 │   └── reports/       # dashboard, statistics, income statement
 ├── utils/             # shared helpers that are not an app (months, form fields)
@@ -150,6 +150,10 @@ Always use these names. Do not invent synonyms.
 | label de dépense             | `ExpenseCategory`      |
 | label archivé                | `ExpenseCategory.is_archived` |
 | date de paiement (dépense)   | `paid_on` (fixes the fiscal year of an `Expense`) |
+| dépense périodique           | `RecurringExpense` (template of an expense that comes back; never a ledger entry by itself) |
+| périodicité                  | `RecurringExpense.Frequency` (`monthly` / `quarterly` / `yearly`) |
+| échéance                     | `occurrence` (a due date of a `RecurringExpense`; `next_due_on` is the oldest one neither recorded nor skipped) |
+| coût annuel                  | `yearly_amount` (what a `RecurringExpense` costs over twelve months) |
 | relevé bancaire              | `BankStatement`        |
 | transaction bancaire         | `BankTransaction`      |
 | rapprochement                | `Reconciliation` / `match` |
@@ -178,6 +182,8 @@ When a new domain concept appears, add it to this table before using it.
 - **Exceptions**: narrow `try` blocks, specific exception types, use `try/except/else` when there is code that should run only on success. Never use a bare `except`.
 - **Booleans** are phrased positively: `is_paid`, `is_confirmed`, `has_active_plan`. Avoid double negatives in names and return values.
 - **Money** is always `Decimal`, stored as `DecimalField(max_digits=10, decimal_places=2)`. Never use `float` for amounts.
+  Amounts and plan prices entered by hand are rounded to 5 centimes
+  (`validate_rounded_to_five_centimes` in `core/utils/forms.py`).
 - **Dates**: use `datetime.date` for business dates (months, due dates). A billing month is represented by the first day of that month.
 - **Comments** explain *why*, not *what*. Business rules get a short docstring referencing the rule.
 - Records that carry a price (expected payments, ledger entries) store a snapshot of the amount. Changing a plan's price never rewrites history.

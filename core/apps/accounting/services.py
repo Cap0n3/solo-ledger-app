@@ -10,6 +10,7 @@ from django.utils.translation import gettext as _
 
 from core.apps.accounts.models import Profession
 from core.apps.students.models import Payer, Student
+from core.utils.months import date_add_months
 
 from .models import (
     ExpectedPayment,
@@ -18,6 +19,7 @@ from .models import (
     Payment,
     PaymentAllocation,
     PaymentMethod,
+    RecurringExpense,
 )
 from .selectors import (
     ZERO,
@@ -26,6 +28,7 @@ from .selectors import (
     expected_payment_list,
     payment_allocated_total,
     payment_target,
+    recurring_expense_due_dates,
 )
 
 logger = logging.getLogger(__name__)
@@ -495,8 +498,10 @@ def expense_category_unarchive(*, category: ExpenseCategory) -> ExpenseCategory:
 
 @transaction.atomic
 def expense_category_delete(*, category: ExpenseCategory) -> None:
-    """Delete a label never used; a label carried by expenses is archived instead."""
-    if category.expenses.exists():
+    """Delete a label never used; a label carried by expenses or by recurring
+    expenses is archived instead."""
+    is_used = category.expenses.exists() or category.recurring_expenses.exists()
+    if is_used:
         raise ValidationError(
             _("Ce label est déjà utilisé : archivez-le plutôt."),
             code="category_used",
@@ -526,11 +531,14 @@ def expense_create(
     method: PaymentMethod,
     description: str,
     notes: str,
+    recurring_expense: RecurringExpense | None = None,
 ) -> Expense:
     """Record an expense.
 
-    Business rule (SPECS « Gestion des dépenses »): expenses are entered by
-    hand, never from a bank import, and count in the fiscal year of `paid_on`.
+    Business rule (SPECS « Gestion des dépenses »): expenses are entered or
+    confirmed by hand, never from a bank import, and count in the fiscal year
+    of `paid_on`. `recurring_expense` is the recurring expense whose occurrence
+    this expense records, if any.
     """
     _expense_category_validate(category=category)
     expense = Expense(
@@ -541,6 +549,7 @@ def expense_create(
         method=method,
         description=description,
         notes=notes,
+        recurring_expense=recurring_expense,
     )
     expense.full_clean()
     expense.save()
@@ -594,3 +603,255 @@ def expense_delete(*, expense: Expense) -> None:
     amount = expense.amount
     expense.delete()
     logger.info("Expense deleted: expense_id=%s amount=%s", expense_id, amount)
+
+
+# --- Recurring expenses -----------------------------------------------------
+
+
+def recurring_expense_create(
+    *,
+    profession: Profession,
+    category: ExpenseCategory,
+    description: str,
+    amount: Decimal,
+    method: PaymentMethod,
+    frequency: RecurringExpense.Frequency,
+    first_due_on: date,
+    ends_on: date | None,
+    notes: str,
+) -> RecurringExpense:
+    """Describe an expense that comes back every month, quarter or year.
+
+    Business rule (SPECS « Dépenses périodiques »): a recurring expense never
+    creates a ledger entry by itself. Occurrences are proposed from
+    `first_due_on`, even when that day is already past.
+    """
+    _expense_category_validate(category=category)
+    if ends_on is not None and ends_on < first_due_on:
+        raise ValidationError(
+            _("La date de fin ne peut pas précéder la première échéance."),
+            code="ends_before_first_occurrence",
+        )
+    recurring_expense = RecurringExpense(
+        profession=profession,
+        category=category,
+        description=description,
+        amount=amount,
+        method=method,
+        frequency=frequency,
+        due_day=first_due_on.day,
+        next_due_on=first_due_on,
+        ends_on=ends_on,
+        notes=notes,
+    )
+    recurring_expense.full_clean()
+    recurring_expense.save()
+    logger.info(
+        "Recurring expense created: recurring_expense_id=%s category_id=%s "
+        "amount=%s frequency=%s next_due_on=%s",
+        recurring_expense.pk,
+        category.pk,
+        amount,
+        frequency,
+        first_due_on,
+    )
+    return recurring_expense
+
+
+def recurring_expense_update(
+    *,
+    recurring_expense: RecurringExpense,
+    category: ExpenseCategory,
+    description: str,
+    amount: Decimal,
+    method: PaymentMethod,
+    frequency: RecurringExpense.Frequency,
+    next_due_on: date,
+    ends_on: date | None,
+    notes: str,
+) -> RecurringExpense:
+    """Correct a recurring expense.
+
+    Business rule (SPECS « Dépenses périodiques »): only the occurrences to
+    come follow the change; expenses already recorded keep their amount. An end
+    date before the next occurrence ends the recurring expense.
+    """
+    if category.pk != recurring_expense.category_id:
+        _expense_category_validate(category=category)
+    # The anchor day follows the date only when the user moves it: an
+    # occurrence brought back to 28 February must go on to 31 March.
+    if next_due_on != recurring_expense.next_due_on:
+        recurring_expense.due_day = next_due_on.day
+    recurring_expense.category = category
+    recurring_expense.description = description
+    recurring_expense.amount = amount
+    recurring_expense.method = method
+    recurring_expense.frequency = frequency
+    recurring_expense.next_due_on = next_due_on
+    recurring_expense.ends_on = ends_on
+    recurring_expense.notes = notes
+    recurring_expense.full_clean()
+    recurring_expense.save()
+    logger.info(
+        "Recurring expense updated: recurring_expense_id=%s category_id=%s "
+        "amount=%s frequency=%s next_due_on=%s",
+        recurring_expense.pk,
+        category.pk,
+        amount,
+        frequency,
+        next_due_on,
+    )
+    return recurring_expense
+
+
+@transaction.atomic
+def recurring_expense_delete(*, recurring_expense: RecurringExpense) -> None:
+    """Delete a recurring expense that never produced an expense; one that did
+    is ended with an end date instead, so its expenses keep their origin."""
+    if recurring_expense.expenses.exists():
+        raise ValidationError(
+            _(
+                "Des dépenses ont déjà été enregistrées pour cette dépense "
+                "périodique. Indiquez plutôt une date de fin."
+            ),
+            code="recurring_expense_used",
+        )
+    recurring_expense_id = recurring_expense.pk
+    recurring_expense.delete()
+    logger.info(
+        "Recurring expense deleted: recurring_expense_id=%s", recurring_expense_id
+    )
+
+
+def _recurring_expense_lock(*, recurring_expense: RecurringExpense) -> RecurringExpense:
+    """The row re-read under a lock, so two clicks on the same occurrence
+    cannot both record it."""
+    locked_rows = RecurringExpense.objects.select_for_update()
+    return locked_rows.get(pk=recurring_expense.pk)
+
+
+def _occurrence_validate(
+    *, recurring_expense: RecurringExpense, due_on: date, today: date
+) -> None:
+    """Refuse anything but the oldest waiting occurrence, once its day is reached."""
+    if due_on != recurring_expense.next_due_on:
+        raise ValidationError(
+            _("Cette échéance a déjà été traitée."), code="occurrence_already_handled"
+        )
+    if not recurring_expense.is_active:
+        raise ValidationError(
+            _("Cette dépense périodique est terminée."), code="recurring_expense_ended"
+        )
+    if due_on > today:
+        raise ValidationError(
+            _("Cette échéance n'est pas encore atteinte."), code="occurrence_not_due"
+        )
+
+
+def _occurrence_advance(*, recurring_expense: RecurringExpense) -> None:
+    recurring_expense.next_due_on = date_add_months(
+        recurring_expense.next_due_on,
+        recurring_expense.interval_months,
+        anchor_day=recurring_expense.due_day,
+    )
+    recurring_expense.save(update_fields=["next_due_on"])
+
+
+@transaction.atomic
+def recurring_expense_occurrence_record(
+    *,
+    recurring_expense: RecurringExpense,
+    due_on: date,
+    today: date,
+    paid_on: date,
+    amount: Decimal,
+    method: PaymentMethod,
+    notes: str,
+) -> Expense:
+    """Confirm an occurrence fallen due: it becomes an expense.
+
+    Business rule (SPECS « Dépenses périodiques »): the expense is recorded
+    with the day and the amount actually paid, which may differ from the
+    recurring expense, and counts in the fiscal year of `paid_on`. Occurrences
+    are handled oldest first; `due_on` names the one the user saw.
+    """
+    locked = _recurring_expense_lock(recurring_expense=recurring_expense)
+    _occurrence_validate(recurring_expense=locked, due_on=due_on, today=today)
+    expense = expense_create(
+        profession=locked.profession,
+        category=locked.category,
+        paid_on=paid_on,
+        amount=amount,
+        method=method,
+        description=locked.description,
+        notes=notes,
+        recurring_expense=locked,
+    )
+    _occurrence_advance(recurring_expense=locked)
+    logger.info(
+        "Recurring expense occurrence recorded: recurring_expense_id=%s "
+        "expense_id=%s due_on=%s amount=%s next_due_on=%s",
+        locked.pk,
+        expense.pk,
+        due_on,
+        amount,
+        locked.next_due_on,
+    )
+    return expense
+
+
+@transaction.atomic
+def recurring_expense_occurrences_record_all(
+    *, recurring_expense: RecurringExpense, due_on: date, today: date
+) -> list[Expense]:
+    """Confirm in one go every occurrence fallen due, each as planned.
+
+    Business rule (SPECS « Dépenses périodiques »): after a long absence the
+    waiting occurrences can be confirmed together. Each becomes an expense paid
+    on its due date, for the amount and by the method of the recurring expense.
+    `due_on` names the oldest one the user saw; a refusal records nothing.
+    """
+    locked = _recurring_expense_lock(recurring_expense=recurring_expense)
+    _occurrence_validate(recurring_expense=locked, due_on=due_on, today=today)
+    due_dates = recurring_expense_due_dates(recurring_expense=locked, today=today)
+    expenses: list[Expense] = []
+    for occurrence_due_on in due_dates:
+        expense = expense_create(
+            profession=locked.profession,
+            category=locked.category,
+            paid_on=occurrence_due_on,
+            amount=locked.amount,
+            method=PaymentMethod(locked.method),
+            description=locked.description,
+            notes="",
+            recurring_expense=locked,
+        )
+        expenses.append(expense)
+        _occurrence_advance(recurring_expense=locked)
+    logger.info(
+        "Recurring expense occurrences recorded together: recurring_expense_id=%s "
+        "count=%s amount=%s first_due_on=%s next_due_on=%s",
+        locked.pk,
+        len(expenses),
+        locked.amount,
+        due_on,
+        locked.next_due_on,
+    )
+    return expenses
+
+
+@transaction.atomic
+def recurring_expense_occurrence_skip(
+    *, recurring_expense: RecurringExpense, due_on: date, today: date
+) -> None:
+    """Skip an occurrence that was not paid: no expense, the next one follows."""
+    locked = _recurring_expense_lock(recurring_expense=recurring_expense)
+    _occurrence_validate(recurring_expense=locked, due_on=due_on, today=today)
+    _occurrence_advance(recurring_expense=locked)
+    logger.info(
+        "Recurring expense occurrence skipped: recurring_expense_id=%s due_on=%s "
+        "next_due_on=%s",
+        locked.pk,
+        due_on,
+        locked.next_due_on,
+    )

@@ -10,6 +10,7 @@ from core.apps.accounting.models import (
     ExpenseCategory,
     Payment,
     PaymentMethod,
+    RecurringExpense,
 )
 from core.apps.accounting.selectors import (
     MonthStatus,
@@ -37,6 +38,12 @@ from core.apps.accounting.services import (
     payment_create,
     payment_delete,
     payment_update,
+    recurring_expense_create,
+    recurring_expense_delete,
+    recurring_expense_occurrence_record,
+    recurring_expense_occurrence_skip,
+    recurring_expense_occurrences_record_all,
+    recurring_expense_update,
 )
 from core.apps.accounts.services import lesson_year_create, lesson_year_update
 from core.apps.accounts.tests.factories import LessonYearFactory, ProfessionFactory
@@ -55,7 +62,11 @@ from core.apps.students.tests.factories import (
     StudentFactory,
 )
 
-from .factories import ExpenseCategoryFactory, ExpenseFactory
+from .factories import (
+    ExpenseCategoryFactory,
+    ExpenseFactory,
+    RecurringExpenseFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -1021,3 +1032,357 @@ def test_expense_category_delete_is_refused_once_used():
     assert excinfo.value.code == "category_used"
     assert ExpenseCategory.objects.filter(pk=expense.category.pk).exists()
     assert not ExpenseCategory.objects.filter(pk=unused.pk).exists()
+
+
+# --- Recurring expenses -----------------------------------------------------
+
+TODAY = datetime.date(2026, 11, 29)
+
+
+def recurring_expense_fields(**overrides):
+    fields = {
+        "description": "[TEST] Room rent",
+        "amount": Decimal("450.00"),
+        "method": PaymentMethod.BANK_TRANSFER,
+        "frequency": RecurringExpense.Frequency.MONTHLY,
+        "ends_on": None,
+        "notes": "",
+    }
+    fields.update(overrides)
+    return fields
+
+
+def occurrence_fields(recurring_expense, **overrides):
+    fields = {
+        "due_on": recurring_expense.next_due_on,
+        "today": TODAY,
+        "paid_on": recurring_expense.next_due_on,
+        "amount": recurring_expense.amount,
+        "method": PaymentMethod(recurring_expense.method),
+        "notes": "",
+    }
+    fields.update(overrides)
+    return fields
+
+
+def test_recurring_expense_create_starts_at_the_first_occurrence_without_any_expense():
+    category = ExpenseCategoryFactory.create()
+
+    recurring_expense = recurring_expense_create(
+        profession=category.profession,
+        category=category,
+        first_due_on=datetime.date(2026, 8, 31),
+        **recurring_expense_fields(),
+    )
+
+    assert recurring_expense.next_due_on == datetime.date(2026, 8, 31)
+    assert recurring_expense.due_day == 31
+    assert not Expense.objects.exists()
+
+
+def test_recurring_expense_create_refuses_an_archived_or_foreign_label():
+    profession = ProfessionFactory.create()
+    archived = ExpenseCategoryFactory.create(profession=profession, is_archived=True)
+    foreign = ExpenseCategoryFactory.create()
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense_create(
+            profession=profession,
+            category=archived,
+            first_due_on=datetime.date(2026, 10, 1),
+            **recurring_expense_fields(),
+        )
+    with pytest.raises(ValidationError):
+        recurring_expense_create(
+            profession=profession,
+            category=foreign,
+            first_due_on=datetime.date(2026, 10, 1),
+            **recurring_expense_fields(),
+        )
+
+    assert excinfo.value.code == "category_archived"
+    assert not RecurringExpense.objects.exists()
+
+
+def test_recurring_expense_create_refuses_an_end_before_the_first_occurrence():
+    category = ExpenseCategoryFactory.create()
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense_create(
+            profession=category.profession,
+            category=category,
+            first_due_on=datetime.date(2026, 10, 1),
+            **recurring_expense_fields(ends_on=datetime.date(2026, 9, 30)),
+        )
+
+    assert excinfo.value.code == "ends_before_first_occurrence"
+
+
+def test_recording_an_occurrence_creates_a_linked_expense_and_moves_to_the_next():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 10, 1)
+    )
+
+    expense = recurring_expense_occurrence_record(
+        recurring_expense=recurring_expense,
+        **occurrence_fields(
+            recurring_expense,
+            paid_on=datetime.date(2026, 10, 3),
+            amount=Decimal("460.00"),
+            method=PaymentMethod.TWINT,
+        ),
+    )
+
+    recurring_expense.refresh_from_db()
+    assert expense.recurring_expense == recurring_expense
+    assert expense.profession == recurring_expense.profession
+    assert expense.category == recurring_expense.category
+    assert expense.description == recurring_expense.description
+    assert expense.paid_on == datetime.date(2026, 10, 3)
+    assert expense.amount == Decimal("460.00")
+    assert expense.method == PaymentMethod.TWINT
+    assert recurring_expense.next_due_on == datetime.date(2026, 11, 1)
+
+
+def test_changing_the_recurring_amount_never_rewrites_recorded_expenses():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 10, 1), amount=Decimal("450.00")
+    )
+    expense = recurring_expense_occurrence_record(
+        recurring_expense=recurring_expense, **occurrence_fields(recurring_expense)
+    )
+    recurring_expense.refresh_from_db()
+
+    recurring_expense_update(
+        recurring_expense=recurring_expense,
+        category=recurring_expense.category,
+        next_due_on=recurring_expense.next_due_on,
+        **recurring_expense_fields(amount=Decimal("480.00")),
+    )
+
+    expense.refresh_from_db()
+    assert expense.amount == Decimal("450.00")
+    assert recurring_expense.amount == Decimal("480.00")
+
+
+def test_an_occurrence_is_recorded_only_once():
+    """A double click posts the same due date twice: the second is refused."""
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 10, 1)
+    )
+    fields = occurrence_fields(recurring_expense)
+    recurring_expense_occurrence_record(recurring_expense=recurring_expense, **fields)
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense_occurrence_record(
+            recurring_expense=recurring_expense, **fields
+        )
+
+    assert excinfo.value.code == "occurrence_already_handled"
+    assert Expense.objects.count() == 1
+
+
+def test_an_occurrence_not_yet_due_is_refused():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 12, 1)
+    )
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense_occurrence_record(
+            recurring_expense=recurring_expense, **occurrence_fields(recurring_expense)
+        )
+    with pytest.raises(ValidationError):
+        recurring_expense_occurrence_skip(
+            recurring_expense=recurring_expense,
+            due_on=recurring_expense.next_due_on,
+            today=TODAY,
+        )
+
+    recurring_expense.refresh_from_db()
+    assert excinfo.value.code == "occurrence_not_due"
+    assert recurring_expense.next_due_on == datetime.date(2026, 12, 1)
+    assert not Expense.objects.exists()
+
+
+def test_an_ended_recurring_expense_records_nothing_more():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 10, 1), ends_on=datetime.date(2026, 9, 30)
+    )
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense_occurrence_record(
+            recurring_expense=recurring_expense, **occurrence_fields(recurring_expense)
+        )
+
+    assert excinfo.value.code == "recurring_expense_ended"
+    assert not Expense.objects.exists()
+
+
+def test_skipping_an_occurrence_moves_on_without_any_expense():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 10, 1),
+        frequency=RecurringExpense.Frequency.QUARTERLY,
+    )
+
+    recurring_expense_occurrence_skip(
+        recurring_expense=recurring_expense,
+        due_on=datetime.date(2026, 10, 1),
+        today=TODAY,
+    )
+
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.next_due_on == datetime.date(2027, 1, 1)
+    assert not Expense.objects.exists()
+
+
+def test_occurrences_due_on_the_31st_come_back_to_the_31st_after_a_short_month():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 8, 31)
+    )
+
+    for _index in range(2):
+        recurring_expense.refresh_from_db()
+        recurring_expense_occurrence_skip(
+            recurring_expense=recurring_expense,
+            due_on=recurring_expense.next_due_on,
+            today=TODAY,
+        )
+
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.next_due_on == datetime.date(2026, 10, 31)
+
+
+def test_recurring_expense_update_keeps_the_anchor_day_unless_the_date_moves():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2027, 2, 28), due_day=31
+    )
+
+    recurring_expense_update(
+        recurring_expense=recurring_expense,
+        category=recurring_expense.category,
+        next_due_on=datetime.date(2027, 2, 28),
+        **recurring_expense_fields(amount=Decimal("470.00")),
+    )
+    assert recurring_expense.due_day == 31
+
+    recurring_expense_update(
+        recurring_expense=recurring_expense,
+        category=recurring_expense.category,
+        next_due_on=datetime.date(2027, 3, 5),
+        **recurring_expense_fields(),
+    )
+    assert recurring_expense.due_day == 5
+
+
+def test_recording_with_an_archived_label_is_refused_until_it_is_reactivated():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 10, 1)
+    )
+    expense_category_archive(category=recurring_expense.category)
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense_occurrence_record(
+            recurring_expense=recurring_expense, **occurrence_fields(recurring_expense)
+        )
+
+    recurring_expense.refresh_from_db()
+    assert excinfo.value.code == "category_archived"
+    assert recurring_expense.next_due_on == datetime.date(2026, 10, 1)
+
+
+def test_recurring_expense_delete_is_refused_once_an_expense_came_from_it():
+    used = RecurringExpenseFactory.create(next_due_on=datetime.date(2026, 10, 1))
+    recurring_expense_occurrence_record(
+        recurring_expense=used, **occurrence_fields(used)
+    )
+    unused = RecurringExpenseFactory.create(profession=used.profession)
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense_delete(recurring_expense=used)
+    recurring_expense_delete(recurring_expense=unused)
+
+    assert excinfo.value.code == "recurring_expense_used"
+    assert list(RecurringExpense.objects.all()) == [used]
+
+
+def test_expense_category_delete_is_refused_when_a_recurring_expense_carries_it():
+    recurring_expense = RecurringExpenseFactory.create()
+
+    with pytest.raises(ValidationError) as excinfo:
+        expense_category_delete(category=recurring_expense.category)
+
+    assert excinfo.value.code == "category_used"
+
+
+def test_recording_all_creates_one_planned_expense_per_occurrence_fallen_due():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 9, 1), amount=Decimal("450.00")
+    )
+
+    expenses = recurring_expense_occurrences_record_all(
+        recurring_expense=recurring_expense,
+        due_on=datetime.date(2026, 9, 1),
+        today=TODAY,
+    )
+
+    recurring_expense.refresh_from_db()
+    assert [expense.paid_on for expense in expenses] == [
+        datetime.date(2026, 9, 1),
+        datetime.date(2026, 10, 1),
+        datetime.date(2026, 11, 1),
+    ]
+    assert all(expense.amount == Decimal("450.00") for expense in expenses)
+    assert all(expense.recurring_expense == recurring_expense for expense in expenses)
+    # December is not due yet on 29 November: it stays for later.
+    assert recurring_expense.next_due_on == datetime.date(2026, 12, 1)
+    assert Expense.objects.count() == 3
+
+
+def test_recording_all_stops_at_the_end_date():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 8, 1), ends_on=datetime.date(2026, 9, 15)
+    )
+
+    expenses = recurring_expense_occurrences_record_all(
+        recurring_expense=recurring_expense,
+        due_on=datetime.date(2026, 8, 1),
+        today=TODAY,
+    )
+
+    recurring_expense.refresh_from_db()
+    assert len(expenses) == 2
+    assert recurring_expense.is_active is False
+
+
+def test_recording_all_from_a_stale_page_records_nothing():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 10, 1)
+    )
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense_occurrences_record_all(
+            recurring_expense=recurring_expense,
+            due_on=datetime.date(2026, 9, 1),
+            today=TODAY,
+        )
+
+    assert excinfo.value.code == "occurrence_already_handled"
+    assert not Expense.objects.exists()
+
+
+def test_recording_all_with_an_archived_label_records_nothing():
+    recurring_expense = RecurringExpenseFactory.create(
+        next_due_on=datetime.date(2026, 9, 1)
+    )
+    expense_category_archive(category=recurring_expense.category)
+
+    with pytest.raises(ValidationError):
+        recurring_expense_occurrences_record_all(
+            recurring_expense=recurring_expense,
+            due_on=datetime.date(2026, 9, 1),
+            today=TODAY,
+        )
+
+    recurring_expense.refresh_from_db()
+    assert recurring_expense.next_due_on == datetime.date(2026, 9, 1)
+    assert not Expense.objects.exists()

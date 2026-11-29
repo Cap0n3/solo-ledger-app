@@ -5,7 +5,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
-from core.apps.accounting.models import Payment
+from core.apps.accounting.models import Payment, RecurringExpense
 from core.apps.accounts.tests.factories import ProfessionFactory
 from core.apps.students.tests.factories import PayerFactory, StudentFactory
 
@@ -14,6 +14,7 @@ from .factories import (
     ExpenseCategoryFactory,
     ExpenseFactory,
     PaymentFactory,
+    RecurringExpenseFactory,
 )
 
 pytestmark = pytest.mark.django_db
@@ -141,3 +142,55 @@ def test_expense_fiscal_year_is_the_year_it_was_paid():
     expense = ExpenseFactory.build(paid_on=datetime.date(2026, 12, 30))
 
     assert expense.fiscal_year == 2026
+
+
+def test_recurring_expense_label_must_belong_to_same_profession():
+    recurring_expense = RecurringExpenseFactory.create()
+    recurring_expense.category = ExpenseCategoryFactory.create()
+
+    with pytest.raises(ValidationError) as excinfo:
+        recurring_expense.full_clean()
+
+    assert "category" in excinfo.value.error_dict
+
+
+def test_expense_recurring_expense_must_belong_to_same_profession():
+    expense = ExpenseFactory.create()
+    expense.recurring_expense = RecurringExpenseFactory.create()
+
+    with pytest.raises(ValidationError) as excinfo:
+        expense.full_clean()
+
+    assert "recurring_expense" in excinfo.value.error_dict
+
+
+def test_recurring_expense_yearly_amount_follows_the_frequency():
+    amount = Decimal("100.00")
+    monthly = RecurringExpenseFactory.build(
+        amount=amount, frequency=RecurringExpense.Frequency.MONTHLY
+    )
+    quarterly = RecurringExpenseFactory.build(
+        amount=amount, frequency=RecurringExpense.Frequency.QUARTERLY
+    )
+    yearly = RecurringExpenseFactory.build(
+        amount=amount, frequency=RecurringExpense.Frequency.YEARLY
+    )
+
+    assert monthly.yearly_amount == Decimal("1200.00")
+    assert quarterly.yearly_amount == Decimal("400.00")
+    assert yearly.yearly_amount == Decimal("100.00")
+
+
+def test_recurring_expense_is_active_until_no_occurrence_fits_before_its_end():
+    next_due_on = datetime.date(2026, 10, 1)
+    open_ended = RecurringExpenseFactory.build(next_due_on=next_due_on)
+    ending_on_its_next_occurrence = RecurringExpenseFactory.build(
+        next_due_on=next_due_on, ends_on=next_due_on
+    )
+    ended = RecurringExpenseFactory.build(
+        next_due_on=next_due_on, ends_on=datetime.date(2026, 9, 30)
+    )
+
+    assert open_ended.is_active
+    assert ending_on_its_next_occurrence.is_active
+    assert not ended.is_active

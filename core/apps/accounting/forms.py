@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import date
 from decimal import Decimal
 from typing import Self
 
@@ -10,12 +11,23 @@ from django_stubs_ext import StrOrPromise
 from core.apps.accounts.models import Profession
 from core.apps.students.models import Payer, Student
 from core.apps.students.selectors import payer_list, student_list
+from core.utils.forms import ROUNDING_STEP, validate_rounded_to_five_centimes
 
-from .models import ExpectedPayment, Expense, ExpenseCategory, Payment, PaymentMethod
+from .models import (
+    ExpectedPayment,
+    Expense,
+    ExpenseCategory,
+    Payment,
+    PaymentMethod,
+    RecurringExpense,
+)
 from .selectors import AllocatableMonth, expense_category_choice_list
 from .services import AllocationInput
 
-MINIMUM_AMOUNT = Decimal("0.01")
+# Amounts are rounded to 5 centimes, so the smallest amount is 0.05. The
+# browser counts steps from `min`: a minimum of 0.01 with a step of 0.05 only
+# accepted 0.01, 0.06, 0.11... and refused 15.00.
+MINIMUM_AMOUNT = ROUNDING_STEP
 
 
 def _amount_field(
@@ -26,7 +38,10 @@ def _amount_field(
         max_digits=10,
         decimal_places=2,
         min_value=min_value,
-        widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.05"}),
+        validators=[validate_rounded_to_five_centimes],
+        widget=forms.NumberInput(
+            attrs={"class": "form-control", "step": str(ROUNDING_STEP)}
+        ),
     )
 
 
@@ -315,6 +330,131 @@ class ExpenseForm(forms.Form):
         return cls.for_profession(
             expense.profession, initial=initial, current_category=expense.category
         )
+
+    def clean_method(self) -> PaymentMethod:
+        return PaymentMethod(self.cleaned_data["method"])
+
+
+class RecurringExpenseForm(forms.Form):
+    """A recurring expense: what comes back, how often, from when, until when."""
+
+    description = forms.CharField(
+        label=_("Description"),
+        max_length=200,
+        help_text=_("Par exemple « Loyer de la salle » ou « Abonnement logiciel »."),
+        widget=forms.TextInput(attrs={"class": "form-control", "autofocus": True}),
+    )
+    category = forms.ModelChoiceField(
+        queryset=ExpenseCategory.objects.none(),
+        label=_("Label"),
+        empty_label=_("Choisir un label"),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    amount = _amount_field(label=_("Montant de chaque échéance (CHF)"))
+    method = _method_field()
+    frequency = forms.ChoiceField(
+        label=_("Périodicité"),
+        choices=RecurringExpense.Frequency.choices,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    next_due_on = _date_field(
+        label=_("Première échéance"),
+        help_text=_(
+            "Les échéances suivantes tombent le même jour du mois. Avec une date déjà "
+            "passée, toutes les échéances depuis ce jour vous sont proposées."
+        ),
+    )
+    ends_on = _date_field(
+        label=_("Date de fin"),
+        required=False,
+        help_text=_(
+            "Laissez vide tant que la dépense continue. Plus aucune échéance n'est "
+            "proposée après cette date."
+        ),
+    )
+    notes = _notes_field()
+
+    @classmethod
+    def for_profession(
+        cls,
+        profession: Profession,
+        *,
+        data: QueryDict | None = None,
+        initial: dict[str, object] | None = None,
+        current_category: ExpenseCategory | None = None,
+        is_update: bool = False,
+    ) -> Self:
+        """A form offering the profession's active labels, plus the label the
+        recurring expense being edited already carries."""
+        form = cls(data=data, initial=initial)
+        category_field = form.fields["category"]
+        if isinstance(category_field, forms.ModelChoiceField):
+            category_field.queryset = expense_category_choice_list(
+                profession=profession, include=current_category
+            )
+        if is_update:
+            # Once created, the date shown is the oldest occurrence still waiting.
+            next_due_on_field = form.fields["next_due_on"]
+            next_due_on_field.label = _("Prochaine échéance")
+            next_due_on_field.help_text = _(
+                "La plus ancienne échéance ni enregistrée ni ignorée. Les suivantes "
+                "tombent le même jour du mois."
+            )
+        return form
+
+    @classmethod
+    def for_recurring_expense(cls, recurring_expense: RecurringExpense) -> Self:
+        initial: dict[str, object] = {
+            "description": recurring_expense.description,
+            "category": recurring_expense.category,
+            "amount": recurring_expense.amount,
+            "method": recurring_expense.method,
+            "frequency": recurring_expense.frequency,
+            "next_due_on": recurring_expense.next_due_on,
+            "ends_on": recurring_expense.ends_on,
+            "notes": recurring_expense.notes,
+        }
+        return cls.for_profession(
+            recurring_expense.profession,
+            initial=initial,
+            current_category=recurring_expense.category,
+            is_update=True,
+        )
+
+    def clean_method(self) -> PaymentMethod:
+        return PaymentMethod(self.cleaned_data["method"])
+
+    def clean_frequency(self) -> RecurringExpense.Frequency:
+        return RecurringExpense.Frequency(self.cleaned_data["frequency"])
+
+
+class OccurrenceReferenceForm(forms.Form):
+    """Names the occurrence a button was shown for, so a stale page or a double
+    click cannot act on the following one."""
+
+    due_on = forms.DateField(widget=forms.HiddenInput)
+
+
+class RecurringExpenseOccurrenceForm(OccurrenceReferenceForm):
+    """What may differ from the recurring expense when an occurrence is
+    recorded: the day it was paid, the amount, the payment method."""
+
+    paid_on = _date_field(label=_("Date de paiement"))
+    amount = _amount_field(label=_("Montant (CHF)"))
+    method = _method_field()
+    notes = _notes_field()
+
+    @classmethod
+    def for_occurrence(
+        cls, *, recurring_expense: RecurringExpense, due_on: date
+    ) -> Self:
+        initial: dict[str, object] = {
+            "due_on": due_on,
+            "paid_on": due_on,
+            "amount": recurring_expense.amount,
+            "method": recurring_expense.method,
+        }
+        return cls(initial=initial)
 
     def clean_method(self) -> PaymentMethod:
         return PaymentMethod(self.cleaned_data["method"])

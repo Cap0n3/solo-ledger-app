@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% load i18n money %}
+
+{% block content %}
+  <div class="card form-card">
+    <div class="card-body">
+      <p class="mb-3">
+        {% blocktranslate trimmed with day=recurring_expense.next_due_on|date:"d.m.Y" label=recurring_expense.category.name amount=recurring_expense.amount|chf %}
+          Échéance du {{ day }}, prévue à {{ amount }}. Indiquez ce qui a réellement été payé. La
+          dépense sera enregistrée sous le label « {{ label }} ».
+        {% endblocktranslate %}
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        {% include "includes/form.html" %}
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary">{% translate "Enregistrer la dépense" %}</button>
+          <a class="btn btn-outline-secondary"
+             href="{% url 'accounting:expense_list' %}">{% translate "Annuler" %}</a>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock content %}
