@@ -79,6 +79,7 @@ immédiatement par `runserver`. Les assets doivent être recompilés avec `make 
 | `make migrate`       | appliquer les migrations                                          |
 | `make migrations`    | créer les migrations                                              |
 | `make test`          | lancer les tests (pytest, sur PostgreSQL)                         |
+| `make e2e`           | lancer les tests de bout en bout dans un Chromium headless        |
 | `make lint`          | ruff, mypy, djlint, prettier, vérification des migrations         |
 | `make format`        | formater tout le code                                             |
 | `make assets`        | compiler SCSS et JS vers `core/static/dist/`                      |

@@ -17,7 +17,7 @@ define require_host
 $(if $(IN_CONTAINER),$(error Target "$@" must be run from the host, not inside the container))
 endef
 
-.PHONY: help setup up down build logs reset-db run migrate migrations test lint format npm assets assets-watch seed shell lock createsuperuser
+.PHONY: help setup up down build logs reset-db run migrate migrations test e2e lint format npm assets assets-watch seed shell lock createsuperuser
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ migrations: ## Create migrations
 
 test: ## Run the test suite
 	$(EXEC) pytest
+
+e2e: assets ## Run the end-to-end tests in a headless browser
+	$(EXEC) pytest core/e2e --screenshot=only-on-failure --tracing=retain-on-failure --output=.e2e-results
 
 lint: ## Run ruff, mypy, djlint, prettier and the migration check
 	$(EXEC) ruff check .

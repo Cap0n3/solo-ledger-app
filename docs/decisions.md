@@ -480,3 +480,44 @@ bouton, repli prévu pour un navigateur sans JavaScript, restait affiché en per
 rien apporter. Il est supprimé et la recherche occupe sa place. Sans JavaScript, la touche
 Entrée dans le champ de recherche envoie toujours le formulaire. Écarté : le garder dans une
 balise `<noscript>`, comme sur les pages Dépenses et Comptabilité.
+
+## Tests de bout en bout (29 novembre 2026)
+
+**Playwright en Python, avec pytest.**
+Les 356 tests existants envoient les données directement au serveur : ils n'ont pas vu que le
+navigateur refusait les montants ronds. Playwright pilote un vrai Chromium, attend seul les
+rafraîchissements HTMX et s'écrit en Python, ce qui permet de réutiliser les factories.
+Écartés : Playwright en JavaScript (pas d'accès aux factories, données à préparer par
+l'interface) et Selenium (attentes à gérer à la main, tests plus fragiles).
+
+**Chromium headless dans l'image de développement.**
+Tests et serveur tournent dans le même conteneur. Seule la variante headless est installée
+(`--only-shell`) ; l'image de développement passe tout de même de 669 Mo à 1,47 Go. L'image de
+production n'est pas concernée. Écarté : un service Docker séparé, qui aurait demandé une
+seconde image avec les mêmes dépendances Python.
+
+**Une commande séparée, exigée en fin de tranche.**
+`make e2e` dure une vingtaine de secondes ; `make test` reste à dix secondes pour le travail
+courant. Une tranche n'est terminée que si `make e2e` passe et couvre les parcours principaux
+de ses nouveautés. Écartés : tout lancer dans `make test`, et une commande facultative.
+
+**Les parcours principaux, pas l'exhaustivité.**
+Connexion et séparation des données, formules, élèves, payeur et formule famille, paiements et
+répartition, annulation d'un mois, recette ponctuelle, filtres de la comptabilité, dépenses et
+labels, dépenses périodiques, arrondi aux 5 centimes, paramètres et aide. Les refus métier et
+les cas limites restent couverts par les tests de services et de vues. Écartés : une simple
+série de fumée, et une suite exhaustive plus longue à maintenir.
+
+**Chaque test crée ses données, sur la base de test.**
+Les factories suffisent et gardent les tests indépendants du seed et de la base de
+développement. Les dates sont fixes et passées (2026) pour que le résultat ne dépende pas du
+jour où la suite tourne. Écarté : rejouer le seed, dont les dates sont relatives à aujourd'hui.
+
+**Connexion par cookie de session, sauf pour le test de connexion.**
+La fixture `signed_in` pose le cookie d'un client de test : inutile de repasser par le
+formulaire à chaque parcours. Un test dédié vérifie le formulaire lui-même.
+
+**`DJANGO_ALLOW_ASYNC_UNSAFE` pour ces tests seulement.**
+L'API synchrone de Playwright garde une boucle d'événements active dans le fil du test, que
+Django prend pour un contexte asynchrone et où il refuse l'ORM. La variable est posée dans
+`core/e2e/conftest.py` ; le reste de la suite ne la voit pas.

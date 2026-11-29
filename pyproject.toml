@@ -16,8 +16,10 @@ dev = [
     "djlint>=1.46.6",
     "factory-boy>=3.3.3",
     "mypy>=2.4.0",
+    "playwright>=1.65.2",
     "pytest>=9.1.1",
     "pytest-django>=4.14.0",
+    "pytest-playwright>=0.10.0",
     "ruff>=0.17.1",
 ]
 
@@ -51,6 +53,7 @@ allowed-confusables = ["’", " ", " ", "«", "»"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["ANN"]
+"core/e2e/**" = ["ANN"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["core"]
@@ -70,7 +73,7 @@ implicit_reexport = true
 
 # Tests are exempt from full annotation; factory_boy's create() is untyped.
 [[tool.mypy.overrides]]
-module = ["core.apps.*.tests.*"]
+module = ["core.apps.*.tests.*", "core.e2e.*"]
 disallow_untyped_defs = false
 disallow_untyped_calls = false
 check_untyped_defs = true
@@ -83,7 +86,8 @@ django_settings_module = "core.config.settings.test"
 [tool.pytest.ini_options]
 addopts = "--ds=core.config.settings.test"
 python_files = ["test_*.py"]
-testpaths = ["core"]
+# The browser tests of core/e2e are slower and run apart: `make e2e`.
+testpaths = ["core/apps"]
 
 # --- djLint -----------------------------------------------------------------
 

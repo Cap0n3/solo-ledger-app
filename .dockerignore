@@ -12,6 +12,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+.e2e-results/
 .devcontainer/
 *.code-workspace
 .DS_Store

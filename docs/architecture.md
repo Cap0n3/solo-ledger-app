@@ -22,6 +22,7 @@ core/
 │   │                  RecurringExpense
 │   ├── bank_imports/  relevés bancaires (page provisoire, tranche 4)
 │   └── reports/       tableau de bord, statistiques, compte d'exploitation (tranches 2 et 5)
+├── e2e/               tests de bout en bout dans un navigateur headless
 ├── utils/             helpers partagés : mois (months.py), champs de formulaire (forms.py)
 ├── templates/         base.html, includes/, un dossier par app
 ├── assets/            sources SCSS et JS
@@ -167,6 +168,14 @@ format ISO imposé, car le format `fr_CH` par défaut viderait le champ natif.
   `Factory()`, parce que l'appel de la métaclasse n'est pas typé.
 - Les tests sont rangés par couche dans chaque app : `test_models.py`, `test_services.py`,
   `test_selectors.py`, `test_views.py`.
+- Les tests de bout en bout sont à part, dans `core/e2e/`, et se lancent avec `make e2e`
+  (`make test` ne les collecte pas : `testpaths` vaut `core/apps`). Playwright pilote un
+  Chromium headless installé dans l'image de développement ; l'application est servie par
+  le `live_server` de pytest-django sur la base de test. Chaque test crée ses données avec
+  les factories et se connecte par la fixture `signed_in`, qui pose le cookie de session
+  d'un client de test au lieu de passer par le formulaire. `make e2e` compile d'abord les
+  assets, car HTMX et Alpine doivent être servis. En cas d'échec, une capture d'écran et une
+  trace sont écrites dans `.e2e-results/`, ignoré par git.
 
 ## Journalisation
 

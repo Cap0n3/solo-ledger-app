@@ -18,6 +18,7 @@ French with English identifiers. Read `docs/decisions.md` before reopening a set
 - Bootstrap 5.3.8 for styling (SCSS compiled from `core/assets/` with dart-sass, JS bundled with esbuild)
 - Docker Compose for dev and prod; VS Code Dev Container for development
 - uv for Python dependencies (`pyproject.toml` + `uv.lock`); Node 24 lives inside the Django image for the asset pipeline
+- Playwright (pytest-playwright) with headless Chromium for end-to-end tests, in the development image only
 
 Do not add new dependencies (Python or JS) without asking first.
 
@@ -34,6 +35,7 @@ make run           # Django dev server (from inside the Dev Container)
 make migrate       # apply migrations
 make migrations    # create migrations
 make test          # run the test suite
+make e2e           # run the end-to-end tests in a headless browser
 make lint          # ruff, mypy, djlint, prettier, makemigrations --check
 make format        # auto-format all code
 make npm           # install JS dependencies when package-lock.json changed
@@ -51,7 +53,8 @@ The same Makefile works from the host (commands go through `docker compose exec`
 inside the Dev Container (commands run directly). `up`, `down`, `build`, `logs` and `reset-db`
 are host-only.
 
-Run `make lint` and `make test` before considering a task done.
+Run `make lint` and `make test` before considering a task done, and `make e2e` before
+considering a milestone done.
 
 ## Project structure
 
@@ -64,6 +67,7 @@ core/                  # Python package: settings module is core.config.settings
 │   ├── accounting/    # ExpectedPayment, Payment, PaymentAllocation, ExpenseCategory, Expense, RecurringExpense
 │   ├── bank_imports/
 │   └── reports/       # dashboard, statistics, income statement
+├── e2e/               # end-to-end tests in a headless browser, one file per area
 ├── utils/             # shared helpers that are not an app (months, form fields)
 ├── templates/
 ├── assets/            # SCSS and JS sources
@@ -217,6 +221,11 @@ A payment received on 2026-12-28 for January 2027 is allocated to January in les
 - Prioritize: business rules, money calculations, payment matching, CSV import edge cases, and data separation between users.
 - Do not write trivial tests that only restate Django behavior.
 - A task is not done until its tests pass.
+- End-to-end tests live in `core/e2e/` and run with `make e2e`, apart from `make test`: a
+  headless Chromium drives the application served by `live_server`. They create their data
+  with the factories, never from the seed or the development database, and sign in through
+  the `signed_in` fixture. They cover what the other tests cannot see: what the browser
+  itself accepts or refuses, HTMX refreshes, and whole journeys across pages.
 
 ## Workflow
 
@@ -227,6 +236,8 @@ A payment received on 2026-12-28 for January 2027 is allocated to January in les
 - A milestone is done only when `docs/` reflects the code: update `architecture.md` and `domain.md`
   with the implementation, and add every decision taken while preparing the milestone to
   `docs/decisions.md`, dated, with the alternative that was rejected.
+- A milestone is also done only when `make e2e` passes and the main journeys of its new
+  features are covered by an end-to-end test.
 - A milestone is also done only when the help page (`core/templates/accounts/help.html`)
   explains its new features: plain French, no technical vocabulary, and a concrete example
   with made-up names and amounts for every notion.

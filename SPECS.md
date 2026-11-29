@@ -494,6 +494,7 @@ Le développement avancera par **tranches verticales** : chaque tranche correspo
 Chaque tranche se termine par :
 
 - tous les tests au vert et le lint sans erreur ;
+- les tests de bout en bout au vert, complétés pour couvrir les parcours principaux de la nouvelle fonctionnalité ;
 - la fonctionnalité utilisable dans le navigateur ;
 - la commande de données fictives mise à jour pour couvrir la nouvelle fonctionnalité ;
 - une validation manuelle avant de passer à la tranche suivante.

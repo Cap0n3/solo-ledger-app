@@ -40,4 +40,16 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen
 
+# Headless Chromium for the end-to-end tests (`make e2e`), with the system
+# libraries it needs; `--only-shell` leaves out the full browser with a window,
+# which the tests never open. Kept outside /app and outside the home directory so the
+# development bind mount never shadows it. Not part of the production image.
+# libatomic1 is needed by the Node driver bundled with Playwright, which the
+# slim image lacks on arm64.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
+
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
