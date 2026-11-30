@@ -22,6 +22,11 @@ urlpatterns = [
     path("settings/avatar/", views.avatar_update_view, name="avatar_update"),
     path("settings/avatar/remove/", views.avatar_remove_view, name="avatar_remove"),
     path(
+        "settings/payment-keywords/",
+        views.payment_keywords_update_view,
+        name="payment_keywords_update",
+    ),
+    path(
         "settings/payment-due-day/",
         views.payment_due_day_update_view,
         name="payment_due_day_update",

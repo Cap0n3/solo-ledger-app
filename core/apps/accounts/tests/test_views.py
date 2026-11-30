@@ -434,3 +434,33 @@ def test_sidebar_help_link_opens_the_section_of_the_current_page(client):
 
     assert f'href="{help_url}#payers"' in payer_page
     assert f'href="{help_url}"' in help_page
+
+
+def test_payment_keywords_are_saved_one_per_line_without_blanks_or_repeats(client):
+    profession = ProfessionFactory.create()
+    client.force_login(profession.user)
+
+    page = client.get(reverse("accounts:settings"))
+    response = client.post(
+        reverse("accounts:payment_keywords_update"),
+        {"payment_keywords": "cours\n\n  piano \ncours\n"},
+    )
+
+    initial = page.context["payment_keywords_form"].initial["payment_keywords"]
+    assert "guitare" in initial
+    assert response.status_code == 302
+    profession.refresh_from_db()
+    assert profession.payment_keyword_list == ["cours", "piano"]
+
+
+def test_payment_keywords_of_another_profession_are_untouched(client):
+    profession = ProfessionFactory.create()
+    other_profession = ProfessionFactory.create()
+    client.force_login(profession.user)
+
+    client.post(
+        reverse("accounts:payment_keywords_update"), {"payment_keywords": "piano"}
+    )
+
+    other_profession.refresh_from_db()
+    assert "guitare" in other_profession.payment_keyword_list

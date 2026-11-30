@@ -33,6 +33,21 @@ urlpatterns = [
         views.student_pause_delete,
         name="student_pause_delete",
     ),
+    path(
+        "<int:student_id>/reference-names/",
+        views.student_reference_name_alias_create,
+        name="student_reference_name_alias_create",
+    ),
+    path(
+        "reference-names/<int:alias_id>/delete/",
+        views.reference_name_alias_delete,
+        name="reference_name_alias_delete",
+    ),
+    path(
+        "payers/<int:payer_id>/reference-names/",
+        views.payer_reference_name_alias_create,
+        name="payer_reference_name_alias_create",
+    ),
     path("payers/", views.payer_list, name="payer_list"),
     path("payers/new/", views.payer_create, name="payer_create"),
     path("payers/<int:payer_id>/", views.payer_detail, name="payer_detail"),

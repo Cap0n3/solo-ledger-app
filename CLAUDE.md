@@ -65,7 +65,7 @@ core/                  # Python package: settings module is core.config.settings
 │   ├── accounts/      # User, Profession, LessonYear (profession settings), data-separation helpers, seed command
 │   ├── students/      # Plan, Payer, Student, PlanAssignment
 │   ├── accounting/    # ExpectedPayment, Payment, PaymentAllocation, ExpenseCategory, Expense, RecurringExpense
-│   ├── bank_imports/
+│   ├── bank_imports/  # BankStatement, BankTransaction, parsers/, matching
 │   └── reports/       # dashboard, statistics, income statement
 ├── e2e/               # end-to-end tests in a headless browser, one file per area
 ├── utils/             # shared helpers that are not an app (months, form fields)
@@ -160,7 +160,15 @@ Always use these names. Do not invent synonyms.
 | coût annuel                  | `yearly_amount` (what a `RecurringExpense` costs over twelve months) |
 | relevé bancaire              | `BankStatement`        |
 | transaction bancaire         | `BankTransaction`      |
-| rapprochement                | `Reconciliation` / `match` |
+| rapprochement                | `match` (link between a `BankTransaction` and its `Payment`s: `Payment.bank_transaction`) |
+| à vérifier                   | `to_verify` (a `BankTransaction` neither matched nor non-professional; derived, never stored) |
+| attribué                     | `matched` (a `BankTransaction` carrying at least one `Payment`) |
+| attribué automatiquement     | `BankTransaction.is_auto_matched` |
+| non professionnel            | `BankTransaction.is_non_professional` |
+| expéditeur                   | `sender_text` (who sent a bank transfer, as the parser extracts it) |
+| communication                | `communication` (free text of a bank transfer) |
+| nom de référence supplémentaire | `ReferenceNameAlias` (extra name of a `Student` or `Payer` for bank matching) |
+| mots-clés de l'import        | `payment_keywords` (one list per `Profession`) |
 | compte d'exploitation        | `IncomeStatement`      |
 | numéro d'indépendant         | `self_employed_number` |
 | tableau de bord              | `dashboard`            |

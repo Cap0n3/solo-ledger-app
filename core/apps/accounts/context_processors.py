@@ -41,7 +41,12 @@ def _nav_section(*, app_name: str, url_name: str) -> str | None:
     if app_name == "accounts":
         if url_name == "help":
             return "help"
-        settings_prefixes = ("settings", "lesson_year_", "payment_due_day_")
+        settings_prefixes = (
+            "settings",
+            "lesson_year_",
+            "payment_due_day_",
+            "payment_keywords_",
+        )
         is_settings_page = url_name.startswith(settings_prefixes)
         return "settings" if is_settings_page else None
     return None

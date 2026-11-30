@@ -1,0 +1,31 @@
+{% load i18n %}
+
+{# Extra reference names of a student or a payer. Expects `aliases`, `is_editable` and, when editable, `add_url`. #}
+{% for alias in aliases %}
+  <div class="d-flex align-items-center gap-2 mb-1">
+    <span>{{ alias.name }}</span>
+    {% if is_editable %}
+      <form method="post"
+            action="{% url 'students:reference_name_alias_delete' alias.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger btn-sm">{% translate "Retirer" %}</button>
+      </form>
+    {% endif %}
+  </div>
+{% empty %}
+  <span class="text-secondary">—</span>
+{% endfor %}
+{% if is_editable %}
+  <form method="post" action="{{ add_url }}" class="d-flex gap-2 mt-2">
+    {% csrf_token %}
+    {% translate "Nom tel qu'il apparaît sur le virement" as alias_placeholder %}
+    <input type="text"
+           name="name"
+           class="form-control form-control-sm"
+           maxlength="150"
+           required
+           aria-label="{{ alias_placeholder }}"
+           placeholder="{{ alias_placeholder }}">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">{% translate "Ajouter" %}</button>
+  </form>
+{% endif %}

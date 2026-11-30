@@ -180,6 +180,16 @@ class Payment(ProfessionOwnedModel):
     )
     label = models.CharField(_("libellé"), max_length=200, blank=True)
     notes = models.TextField(_("notes"), blank=True)
+    # Set when the payment comes from the bank import or was matched with a
+    # bank transaction: its day and its amount are then those of the bank.
+    bank_transaction = models.ForeignKey(
+        "bank_imports.BankTransaction",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="payments",
+        verbose_name=_("transaction bancaire"),
+    )
     created_at = models.DateTimeField(_("créé le"), auto_now_add=True)
 
     class Meta:
@@ -207,6 +217,11 @@ class Payment(ProfessionOwnedModel):
     @property
     def is_one_off(self) -> bool:
         return self.kind == self.Kind.ONE_OFF
+
+    @property
+    def is_from_bank(self) -> bool:
+        """Whether the day and the amount are those of a bank transaction."""
+        return self.bank_transaction_id is not None
 
     @property
     def fiscal_year(self) -> int:
@@ -249,6 +264,16 @@ class Payment(ProfessionOwnedModel):
             errors["payer"] = ValidationError(
                 _("Le payeur n'appartient pas à cette activité."),
                 code="payer_profession_mismatch",
+            )
+        bank_transaction = self.bank_transaction
+        is_bank_transaction_foreign = (
+            bank_transaction is not None
+            and bank_transaction.profession_id != self.profession_id
+        )
+        if is_bank_transaction_foreign:
+            errors["bank_transaction"] = ValidationError(
+                _("La transaction bancaire n'appartient pas à cette activité."),
+                code="bank_transaction_profession_mismatch",
             )
         if errors:
             raise ValidationError(errors)

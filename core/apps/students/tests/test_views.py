@@ -4,9 +4,15 @@ import pytest
 from django.urls import reverse
 
 from core.apps.accounts.tests.factories import ProfessionFactory
-from core.apps.students.models import Plan
+from core.apps.students.models import Plan, ReferenceNameAlias
+from core.apps.students.services import reference_name_alias_create
 
-from .factories import PlanAssignmentFactory, PlanFactory
+from .factories import (
+    PayerFactory,
+    PlanAssignmentFactory,
+    PlanFactory,
+    StudentFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -778,3 +784,64 @@ def test_student_page_shows_month_by_month_payments_and_family_reminder(client):
     assert "Formule famille réglée par le payeur" in student_page.content.decode()
     assert payer_page.context["overview"].expected_total == Decimal("4620.00")
     assert not payer_page.context["is_deletable"]
+
+
+# --- Reference names -----------------------------------------------------------
+
+
+def test_reference_name_alias_is_added_and_removed_from_the_student_page(client):
+    student = StudentFactory.create()
+    client.force_login(student.profession.user)
+    detail_url = reverse("students:student_detail", args=[student.pk])
+
+    added = client.post(
+        reverse("students:student_reference_name_alias_create", args=[student.pk]),
+        {"name": "Autre Parent"},
+    )
+    alias = ReferenceNameAlias.objects.get()
+    page = client.get(detail_url)
+    removed = client.post(
+        reverse("students:reference_name_alias_delete", args=[alias.pk])
+    )
+
+    assert added.url == detail_url
+    assert alias.student == student
+    assert "Autre Parent" in page.content.decode()
+    assert removed.url == detail_url
+    assert not ReferenceNameAlias.objects.exists()
+
+
+def test_student_with_a_payer_shows_the_payers_names_without_the_add_form(client):
+    payer = PayerFactory.create()
+    student = StudentFactory.create(profession=payer.profession, payer=payer)
+    reference_name_alias_create(name="Autre Parent", payer=payer)
+    client.force_login(student.profession.user)
+
+    student_page = client.get(reverse("students:student_detail", args=[student.pk]))
+    payer_page = client.get(reverse("students:payer_detail", args=[payer.pk]))
+
+    add_for_student = reverse(
+        "students:student_reference_name_alias_create", args=[student.pk]
+    )
+    add_for_payer = reverse(
+        "students:payer_reference_name_alias_create", args=[payer.pk]
+    )
+    assert "Autre Parent" in student_page.content.decode()
+    assert add_for_student not in student_page.content.decode()
+    assert add_for_payer in payer_page.content.decode()
+
+
+def test_reference_name_pages_return_404_for_another_profession(client):
+    payer = PayerFactory.create()
+    student = StudentFactory.create(profession=payer.profession)
+    alias = reference_name_alias_create(name="Autre Parent", payer=payer)
+    client.force_login(ProfessionFactory.create().user)
+
+    urls = [
+        reverse("students:student_reference_name_alias_create", args=[student.pk]),
+        reverse("students:payer_reference_name_alias_create", args=[payer.pk]),
+        reverse("students:reference_name_alias_delete", args=[alias.pk]),
+    ]
+    for url in urls:
+        assert client.post(url, {"name": "Intrus"}).status_code == 404, url
+    assert list(ReferenceNameAlias.objects.all()) == [alias]

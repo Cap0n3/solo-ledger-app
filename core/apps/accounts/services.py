@@ -99,6 +99,25 @@ def profession_payment_due_day_update(
     return profession
 
 
+def profession_payment_keywords_update(
+    *, profession: Profession, payment_keywords: str
+) -> Profession:
+    """Change the words that make a bank transfer look like a student's payment.
+
+    Only the next imports follow: transactions already imported keep the
+    classification they were given.
+    """
+    profession.payment_keywords = payment_keywords
+    profession.full_clean()
+    profession.save(update_fields=["payment_keywords"])
+    logger.info(
+        "Payment keywords updated: profession_id=%s keyword_count=%s",
+        profession.pk,
+        len(profession.payment_keyword_list),
+    )
+    return profession
+
+
 @transaction.atomic
 def lesson_year_create(
     *, profession: Profession, first_month: date, last_month: date

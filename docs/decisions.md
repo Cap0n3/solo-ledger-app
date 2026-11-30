@@ -521,3 +521,109 @@ formulaire à chaque parcours. Un test dédié vérifie le formulaire lui-même.
 L'API synchrone de Playwright garde une boucle d'événements active dans le fil du test, que
 Django prend pour un contexte asynchrone et où il refuse l'ORM. La variable est posée dans
 `core/e2e/conftest.py` ; le reste de la suite ne la voit pas.
+
+## Préparation de la tranche 4, import bancaire (29 novembre 2026)
+
+**Un cas évident crée le paiement dès l'import.**
+La spécification disait à la fois « l'attribution automatique s'applique » et « confirmer avant
+validation ». Quand le nom désigne une seule cible et que le montant règle exactement des
+mois dus, le paiement est créé, marqué « attribué automatiquement » et reste modifiable. Tout
+le reste attend dans « à vérifier ». Écarté : tout faire confirmer, avec un bouton « Tout
+confirmer », un clic de plus à chaque import pour des cas sans doute.
+
+**Des noms de référence supplémentaires, appris à la confirmation.**
+Le second parent fait parfois le virement. Élèves et payeurs gardent leur nom de référence et
+peuvent en avoir d'autres, ajoutés depuis la fiche ou par la case « Retenir ce nom » quand
+l'utilisateur rattache une transaction à la main. Écartés : un seul nom (le virement
+retombait dans « à vérifier » à chaque import) et des noms gérés seulement sur la fiche.
+
+**Les montants importés sont arrondis aux 5 centimes.**
+Le paiement porte le montant arrondi, comme tout montant de l'application ; la transaction
+garde le montant exact, qui sert à la reconnaître lors d'un réimport. Écarté : garder le
+montant exact dans le paiement, que les formulaires auraient ensuite refusé.
+
+**Un paiement déjà saisi à la main se rapproche au lieu de se dédoubler.**
+Même cible, même montant, virement bancaire, trois jours d'écart au plus : la transaction
+passe en « à vérifier » avec le choix « C'est ce paiement ». Écarté : ne rien détecter et
+laisser l'utilisateur supprimer le doublon, au risque de fausser les recettes.
+
+**Les débits et le fichier ne sont pas enregistrés.**
+Les débits sont des achats personnels sans utilité ici : l'import les compte et les oublie. Le
+CSV n'est pas conservé non plus. Écarté : tout stocker et masquer, qui gardait en base des
+données privées sans usage.
+
+**Un fichier illisible est refusé en bloc.**
+Structure inconnue, date ou montant illisible, monnaie autre que le franc : rien n'est
+enregistré et le message donne le numéro de ligne. Écarté : importer les lignes lisibles, qui
+laissait un relevé à moitié traité.
+
+**Les doublons se comptent par occurrence.**
+L'identité d'une transaction est date, montant exact et texte de notification. Deux
+transactions identiques sont deux transactions : un réimport n'ajoute que celles qui manquent
+au compte. Écarté : une contrainte d'unicité, qui aurait fusionné deux vrais virements
+identiques du même jour.
+
+**Les noms se comparent sans tolérance aux fautes de frappe.**
+Ordre des mots, accents, casse et coupures parasites sont absorbés ; une lettre différente ne
+l'est pas. Un quasi-nom retombe dans « à vérifier » par les autres signes. Écartée : une
+distance d'édition, source de fausses correspondances entre noms voisins.
+
+**Un import appartient à l'activité courante.**
+Il ne cherche que parmi ses élèves. Un compte bancaire partagé entre deux activités s'importe
+dans chacune. Écarté : répartir un fichier entre plusieurs activités.
+
+## Tranche 4, import bancaire (29 novembre 2026)
+
+**Le statut d'une transaction est dérivé, pas stocké.**
+Non professionnelle par un drapeau, attribuée si un paiement la porte, à vérifier sinon.
+Supprimer ou détacher un paiement renvoie la transaction dans « à vérifier » sans code dédié.
+Écarté : un champ `status`, qu'il aurait fallu tenir à jour depuis `accounting`.
+
+**Le lien est une clé sur `Payment`, pas un modèle de rapprochement.**
+`Payment.bank_transaction` suffit : une transaction scindée porte plusieurs paiements, et la
+règle « date et montant figés » se lit sur le paiement lui-même. Le glossaire remplace
+`Reconciliation` par `match`. Écarté : un modèle `Reconciliation` entre les deux, sans donnée
+propre à porter.
+
+**Détacher et supprimer se font paiement par paiement.**
+Le plan prévoyait une annulation globale qui aurait supprimé les paiements créés par l'import
+et détaché ceux saisis à la main. Rien ne distingue les deux de façon sûre sans un champ de
+plus. L'onglet « Attribuées » propose donc pour chaque paiement « Modifier », « Détacher »
+(le paiement reste) et « Supprimer » (il disparaît) ; dans les deux derniers cas la
+transaction revient à vérifier. Écartée : l'annulation globale, qui aurait pu supprimer sans
+le dire un paiement saisi à la main.
+
+**Un paiement venu de la banque garde sa date et son montant.**
+Ce sont les faits du relevé. Le service refuse de les changer et le formulaire les affiche
+désactivés ; l'élève et la répartition restent corrigeables. Écarté : tout laisser modifiable,
+ce qui aurait permis un paiement ne correspondant plus à sa transaction.
+
+**« C'est ce paiement » donne au paiement la date du relevé.**
+La date de réception est celle où l'argent est arrivé, et elle fixe l'année fiscale. Écarté :
+garder la date saisie à la main, approximative par nature.
+
+**La répartition proposée s'applique à la confirmation.**
+La page de vérification montre les mois que le paiement réglerait, puis crée le paiement avec
+cette répartition ; une correction se fait ensuite sur le formulaire de paiement, qui existe
+déjà. Écarté : refaire sur cette page le tableau de répartition du formulaire de paiement.
+
+**Trois lignes pour scinder un virement.**
+Un virement couvre rarement plus de quelques élèves ; trois lignes fixes évitent du JavaScript.
+Écarté : un nombre de lignes libre.
+
+**Les crédits d'un fichier sont traités du plus ancien au plus récent.**
+Le fichier les liste dans l'ordre inverse. Sans ce tri, le virement d'octobre réglerait
+septembre et celui de septembre octobre, avec de fausses mentions de retard.
+
+**Le nom n'est cherché dans la communication qu'à défaut d'expéditeur reconnu.**
+L'expéditeur est le signe le plus fort. Chercher dans les deux à la fois ferait de « pour
+Bruno » dans la communication d'Alice une correspondance double. Écarté : réunir les deux
+zones.
+
+**Les mots-clés sont un champ de l'activité.**
+Un texte, un mot par ligne, avec la liste de la spécification comme valeur par défaut, sur le
+modèle du jour limite de paiement. Écarté : une table de mots-clés, lourde pour huit mots.
+
+**Le résumé d'import ne cite que ce qui s'est produit.**
+Les compteurs à zéro sont omis. Écarté : tout citer, ce qui donnait « 0 transactions » faute
+de catalogue de traduction pour le pluriel français.

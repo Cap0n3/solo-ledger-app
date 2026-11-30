@@ -5,7 +5,14 @@ import pytest
 from django.core.exceptions import ValidationError
 
 from core.apps.accounts.tests.factories import ProfessionFactory
-from core.apps.students.models import Plan, PlanAssignment, Student
+from core.apps.students import services
+from core.apps.students.models import (
+    Plan,
+    PlanAssignment,
+    ReferenceNameAlias,
+    Student,
+)
+from core.apps.students.selectors import reference_name_directory
 from core.apps.students.services import (
     payer_delete,
     plan_assign,
@@ -321,3 +328,65 @@ def test_payer_delete_refuses_a_payer_with_students():
         payer_delete(payer=payer)
 
     assert excinfo.value.code == "payer_in_use"
+
+
+# --- Reference names -----------------------------------------------------------
+
+
+def test_reference_name_alias_of_a_student_with_a_payer_goes_to_the_payer():
+    """The bank import only uses the payer's names for such a student."""
+    payer = PayerFactory.create()
+    student = StudentFactory.create(profession=payer.profession, payer=payer)
+    own_student = StudentFactory.create(profession=payer.profession)
+
+    for_payer = services.reference_name_alias_create(
+        name="  Autre Parent ", student=student
+    )
+    for_student = services.reference_name_alias_create(
+        name="Autre Nom", student=own_student
+    )
+
+    assert for_payer.payer == payer
+    assert for_payer.student is None
+    assert for_payer.name == "Autre Parent"
+    assert for_student.student == own_student
+
+
+def test_reference_name_alias_is_unique_per_target():
+    payer = PayerFactory.create()
+    services.reference_name_alias_create(name="Autre Parent", payer=payer)
+
+    with pytest.raises(ValidationError):
+        services.reference_name_alias_create(name="Autre Parent", payer=payer)
+
+    assert ReferenceNameAlias.objects.count() == 1
+
+
+def test_reference_name_directory_lists_payers_and_students_paying_for_themselves():
+    profession = ProfessionFactory.create()
+    payer = PayerFactory.create(
+        profession=profession, name="Parent Fictif", payment_reference_name=""
+    )
+    StudentFactory.create(
+        profession=profession,
+        payer=payer,
+        first_name="Enfant",
+        payment_reference_name="Ignored Name",
+    )
+    student = StudentFactory.create(
+        profession=profession,
+        first_name="Alice",
+        last_name="Testeur",
+        status=Student.Status.ENDED,
+        end_date=datetime.date(2026, 10, 31),
+    )
+    services.reference_name_alias_create(name="Autre Parent", payer=payer)
+    PayerFactory.create(name="Payeur Étranger")
+
+    directory = reference_name_directory(profession=profession)
+
+    names_by_owner = {(entry.payer, entry.student): entry.names for entry in directory}
+    assert names_by_owner == {
+        (payer, None): ["Parent Fictif", "Autre Parent"],
+        (None, student): ["Alice Testeur"],
+    }

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% load i18n %}
+
+{% block page_actions %}
+  <a class="btn btn-outline-primary"
+     href="{% url 'bank_imports:bank_transaction_list' %}">
+    {% translate "Voir les transactions" %}
+    {% if counts.to_verify %}<span class="badge rounded-pill text-bg-warning ms-1">{{ counts.to_verify }}</span>{% endif %}
+  </a>
+{% endblock page_actions %}
+{% block content %}
+  <div class="card mb-4">
+    <div class="card-header fw-semibold">{% translate "Importer un relevé" %}</div>
+    <div class="card-body">
+      <form method="post" enctype="multipart/form-data" class="form-card">
+        {% csrf_token %}
+        {% include "includes/form.html" %}
+        <button type="submit" class="btn btn-primary">{% translate "Importer le relevé" %}</button>
+      </form>
+    </div>
+    <div class="card-footer small text-secondary">
+      {% translate "Les débits sont écartés et ne sont pas enregistrés. Un crédit déjà importé n'est jamais compté deux fois : vous pouvez importer des relevés qui se chevauchent." %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header fw-semibold">{% translate "Relevés importés" %}</div>
+    {% if statements %}
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th scope="col">{% translate "Importé le" %}</th>
+              <th scope="col">{% translate "Fichier" %}</th>
+              <th scope="col">{% translate "Période" %}</th>
+              <th scope="col" class="text-end">{% translate "Crédits ajoutés" %}</th>
+              <th scope="col" class="text-end">{% translate "Déjà importés" %}</th>
+              <th scope="col" class="text-end">{% translate "Débits ignorés" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for statement in statements %}
+              <tr>
+                <td class="text-nowrap">{{ statement.imported_at|date:"d.m.Y H:i" }}</td>
+                <td>{{ statement.file_name }}</td>
+                <td class="text-nowrap">
+                  {{ statement.period_start|date:"d.m.Y" }} – {{ statement.period_end|date:"d.m.Y" }}
+                </td>
+                <td class="text-end">{{ statement.transactions.count }}</td>
+                <td class="text-end">{{ statement.duplicate_count }}</td>
+                <td class="text-end">{{ statement.ignored_debit_count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body text-secondary">
+        {% translate "Aucun relevé importé pour le moment. Exportez les mouvements de votre compte au format CSV, puis importez le fichier ici." %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

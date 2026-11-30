@@ -25,6 +25,7 @@ from core.apps.accounting.services import (
     payment_create,
 )
 from core.apps.accounts.tests.factories import LessonYearFactory, ProfessionFactory
+from core.apps.bank_imports.tests.factories import BankTransactionFactory
 from core.apps.students.services import plan_assign
 from core.apps.students.tests.factories import (
     PayerFactory,
@@ -1380,3 +1381,48 @@ def test_an_amount_not_rounded_to_5_centimes_is_a_field_error(client):
     assert response.status_code == 200
     assert "amount" in response.context["form"].errors
     assert not Expense.objects.exists()
+
+
+# --- Payments that come from the bank -------------------------------------------
+
+
+def test_bank_payment_form_keeps_the_day_and_the_amount_whatever_is_posted(client):
+    student = make_student()
+    other_student = make_student(student.profession)
+    bank_transaction = BankTransactionFactory.create(profession=student.profession)
+    payment = payment_create(
+        profession=student.profession,
+        received_on=datetime.date(2026, 10, 2),
+        amount=PRICE,
+        method=PaymentMethod.BANK_TRANSFER,
+        notes="",
+        allocations=[],
+        student=student,
+        bank_transaction=bank_transaction,
+    )
+    client.force_login(student.profession.user)
+    url = reverse("accounting:payment_update", args=[payment.pk])
+
+    page = client.get(url)
+    form = page.context["form"]
+    data = {
+        "student": str(other_student.pk),
+        "payer": "",
+        "received_on": "2026-12-24",
+        "amount": "999.00",
+        "method": "bank_transfer",
+        "notes": "",
+    }
+    proposed = client.post(url, data)
+    data["action"] = "save"
+    data["proposed_for"] = proposed.context["proposed_for"]
+    saved = client.post(url, data)
+
+    assert page.context["is_from_bank"] is True
+    assert form.fields["amount"].disabled is True
+    assert form.fields["received_on"].disabled is True
+    assert saved.status_code == 302
+    payment.refresh_from_db()
+    assert payment.student == other_student
+    assert payment.amount == PRICE
+    assert payment.received_on == datetime.date(2026, 10, 2)

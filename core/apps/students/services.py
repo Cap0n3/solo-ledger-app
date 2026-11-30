@@ -10,7 +10,14 @@ from core.apps.accounting.services import expected_payments_sync
 from core.apps.accounts.models import Profession
 from core.utils.months import month_add, month_start, validate_month_start
 
-from .models import Payer, Plan, PlanAssignment, Student, StudentPause
+from .models import (
+    Payer,
+    Plan,
+    PlanAssignment,
+    ReferenceNameAlias,
+    Student,
+    StudentPause,
+)
 from .selectors import (
     payer_is_deletable,
     plan_assignment_latest,
@@ -489,3 +496,47 @@ def plan_assignment_remove_latest(
         reopened.save(update_fields=["ends_on"])
         logger.info("Plan assignment reopened: assignment_id=%s", reopened.pk)
     expected_payments_sync(student=student, payer=payer)
+
+
+# --- Reference names -----------------------------------------------------------
+
+
+def reference_name_alias_create(
+    *,
+    name: str,
+    student: Student | None = None,
+    payer: Payer | None = None,
+) -> ReferenceNameAlias:
+    """Remember an extra name under which transfers of a student or of a payer
+    arrive.
+
+    Business rule (SPECS « Nom de référence pour les paiements »): for a
+    student attached to a payer, the name is kept on the payer, whose names
+    are the only ones the bank import uses.
+    """
+    if (student is None) == (payer is None):
+        raise ValueError("Exactly one of student or payer is required.")
+    if student is not None and student.payer is not None:
+        payer = student.payer
+        student = None
+    target = student if student is not None else payer
+    if target is None:
+        raise ValueError("Exactly one of student or payer is required.")
+    alias = ReferenceNameAlias(
+        profession=target.profession, student=student, payer=payer, name=name.strip()
+    )
+    alias.full_clean()
+    alias.save()
+    logger.info(
+        "Reference name alias created: alias_id=%s student_id=%s payer_id=%s",
+        alias.pk,
+        alias.student_id,
+        alias.payer_id,
+    )
+    return alias
+
+
+def reference_name_alias_delete(*, alias: ReferenceNameAlias) -> None:
+    alias_id = alias.pk
+    alias.delete()
+    logger.info("Reference name alias deleted: alias_id=%s", alias_id)

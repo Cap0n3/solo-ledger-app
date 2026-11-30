@@ -388,3 +388,71 @@ class PlanAssignment(ProfessionOwnedModel):
             )
         if errors:
             raise ValidationError(errors)
+
+
+class ReferenceNameAlias(ProfessionOwnedModel):
+    """An extra name under which bank transfers of a student or a payer arrive
+    (« nom de référence supplémentaire »), for instance the other parent.
+
+    It adds to the reference name, never replaces it. For a student attached
+    to a payer, the names that count are the payer's.
+    """
+
+    student = models.ForeignKey(
+        Student,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="reference_name_aliases",
+        verbose_name=_("élève"),
+    )
+    payer = models.ForeignKey(
+        Payer,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="reference_name_aliases",
+        verbose_name=_("payeur"),
+    )
+    name = models.CharField(_("nom"), max_length=150)
+    created_at = models.DateTimeField(_("créé le"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("nom de référence supplémentaire")
+        verbose_name_plural = _("noms de référence supplémentaires")
+        ordering = ("name",)
+        constraints = (
+            models.CheckConstraint(
+                condition=(
+                    Q(student__isnull=False, payer__isnull=True)
+                    | Q(student__isnull=True, payer__isnull=False)
+                ),
+                name="reference_name_alias_single_target",
+                violation_error_message=_(
+                    "Un nom supplémentaire concerne soit un élève, soit un payeur."
+                ),
+            ),
+            models.UniqueConstraint(
+                fields=("student", "name"),
+                condition=Q(student__isnull=False),
+                name="unique_reference_name_alias_per_student",
+                violation_error_message=_("Ce nom est déjà enregistré."),
+            ),
+            models.UniqueConstraint(
+                fields=("payer", "name"),
+                condition=Q(payer__isnull=False),
+                name="unique_reference_name_alias_per_payer",
+                violation_error_message=_("Ce nom est déjà enregistré."),
+            ),
+        )
+
+    def __str__(self) -> str:
+        return self.name
+
+    def clean(self) -> None:
+        target = self.student if self.student_id is not None else self.payer
+        if target is not None and target.profession_id != self.profession_id:
+            raise ValidationError(
+                _("La cible n'appartient pas à cette activité."),
+                code="target_profession_mismatch",
+            )

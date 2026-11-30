@@ -7,6 +7,11 @@
     <div class="card-body">
       {# HTMX refreshes the allocation table alone when the payment changes; #}
       {# without JavaScript the « Proposer l'attribution » button reloads the page. #}
+      {% if is_from_bank %}
+        <div class="alert alert-info" role="alert">
+          {% translate "Ce paiement vient du relevé bancaire : sa date et son montant ne se modifient pas. Vous pouvez corriger l'élève et la répartition entre les mois." %}
+        </div>
+      {% endif %}
       <form method="post">
         {% csrf_token %}
         {% if form.non_field_errors %}

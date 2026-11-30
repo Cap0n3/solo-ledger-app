@@ -24,6 +24,8 @@
           <a class="list-group-item list-group-item-action"
              href="#accounting">{% translate "Comptabilité" %}</a>
           <a class="list-group-item list-group-item-action" href="#expenses">{% translate "Dépenses" %}</a>
+          <a class="list-group-item list-group-item-action"
+             href="#bank_imports">{% translate "Import bancaire" %}</a>
           <a class="list-group-item list-group-item-action" href="#settings">{% translate "Paramètres" %}</a>
         </div>
       </nav>
@@ -870,6 +872,159 @@
           </div>
         </div>
       </section>
+      <section id="bank_imports" class="card help-section mb-4">
+        <h2 class="card-header h5 fw-semibold">{% translate "Import bancaire" %}</h2>
+        <div class="card-body">
+          <h3 class="h6 fw-semibold">{% translate "Importer un relevé" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Plutôt que de saisir chaque virement à la main, exportez les mouvements de votre compte
+              depuis votre banque, au format CSV, puis importez ce fichier dans « Import bancaire ».
+              L'application ne retient que l'argent reçu. Vos dépenses et vos achats personnels ne sont
+              pas enregistrés, et le fichier lui-même n'est pas conservé. Vous pouvez importer deux
+              fois le même relevé ou des relevés qui se chevauchent, un virement déjà connu n'est
+              jamais compté une seconde fois.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Début novembre, vous importez le relevé du 1er août au 31 octobre. Mi-novembre, vous
+                importez celui du 1er octobre au 15 novembre. Les virements d'octobre figurent dans
+                les deux fichiers mais ne sont enregistrés qu'une fois.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Ce que devient chaque virement reçu" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              L'application cherche dans chaque virement les signes d'un paiement d'élève. Le plus
+              sûr est le nom de l'expéditeur, comparé au nom de référence de vos élèves et de vos
+              payeurs. Viennent ensuite un montant qui correspond à une formule, un mot-clé dans la
+              communication ou une référence de facture. Un virement sans aucun de ces signes est
+              classé « non professionnel ». Un virement dont tout concorde, c'est-à-dire un seul élève
+              reconnu et un montant qui règle exactement un ou plusieurs mois, devient tout de suite
+              un paiement, signalé « attribué automatiquement ». Tous les autres attendent dans la
+              liste « À vérifier », et rien n'est enregistré avant votre décision.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Lina Rossi suit la formule à 280 CHF et son virement de 280 CHF arrive le 2 octobre.
+                Le paiement est créé et règle septembre, son plus ancien mois impayé. Le même relevé
+                contient un remboursement de 475.80 CHF de votre assurance, classé non professionnel.
+                Il contient aussi 95 CHF d'un inconnu avec la communication « cours de guitare », que
+                l'application vous demande de vérifier.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Vérifier une transaction" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Ouvrez la transaction depuis la liste « À vérifier ». La page montre le virement, les
+              signes relevés et, si un élève a été reconnu, les mois que le paiement réglerait.
+              Choisissez l'élève ou le payeur, vérifiez le montant et enregistrez. Si un seul virement
+              paie pour plusieurs élèves, utilisez une ligne par élève. Les montants doivent alors
+              totaliser celui du virement.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Un parent verse 560 CHF pour ses deux enfants, qui ont chacun une formule à 280 CHF.
+                Choisissez le premier enfant avec 280 CHF sur la première ligne et le second avec
+                280 CHF sur la deuxième. Deux paiements sont créés, un par élève. Autre cas, Julien
+                verse 140 CHF au lieu de 280 CHF. L'application vous le signale comme un paiement
+                partiel. Si vous confirmez, son mois apparaît « partiellement payé ».
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Retenir le nom d'un autre expéditeur" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un élève ou un payeur peut être reconnu sous plusieurs noms. Quand vous rattachez à la
+              main un virement dont l'expéditeur est inconnu, cochez « Retenir ce nom pour les
+              prochains imports ». Le nom s'ajoute aux « Autres noms reconnus » de la fiche, où vous
+              pouvez aussi en ajouter ou en retirer. Pour un élève rattaché à un payeur, les noms se
+              gèrent sur la fiche du payeur.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Les cours de Lina sont d'habitude payés par sa mère, Sandra Rossi. Ce mois-ci, son
+                père Marc Dupont fait le virement. Vous le rattachez à Lina et cochez la case en
+                gardant « DUPONT MARC ». Le mois suivant, un virement de Marc Dupont est reconnu
+                tout seul.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Un paiement que vous aviez déjà saisi" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Si vous avez saisi à la main un paiement par virement et que le relevé contient ce même
+              virement, l'application ne crée pas de second paiement. Elle vous montre le paiement
+              existant et vous propose « C'est ce paiement ». Les deux sont alors reliés et la
+              recette n'est comptée qu'une fois.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Le 1er octobre, Julien vous dit avoir fait son virement et vous saisissez 280 CHF.
+                Le relevé importé plus tard contient ce virement, daté du 2 octobre. Cliquez sur
+                « C'est ce paiement ». Le paiement prend la date du relevé, le 2 octobre.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Recette ponctuelle ou crédit sans rapport" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un virement qui ne paie pas une mensualité s'enregistre comme recette ponctuelle depuis
+              la même page, avec un libellé et, si vous le souhaitez, un élève. Un crédit sans
+              rapport avec votre activité se classe « non professionnel ». Il reste consultable dans
+              l'onglet « Non professionnelles », d'où « Reclasser » permet de revenir sur ce choix.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Une cliente vous verse 150 CHF pour un bon cadeau. Enregistrez une recette ponctuelle
+                « Bon cadeau ». Un ami vous rembourse 40 CHF sur le même compte. Classez ce crédit
+                non professionnel, il n'entrera jamais dans vos recettes.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Corriger un paiement venu de la banque" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Un paiement issu d'un relevé garde la date et le montant de la banque. Vous pouvez
+              corriger l'élève et la répartition entre les mois avec « Modifier ». « Détacher » garde
+              le paiement mais le sépare du virement, qui revient dans « À vérifier ». « Supprimer »
+              efface le paiement, et le virement revient lui aussi dans « À vérifier ». Le montant
+              enregistré est arrondi aux 5 centimes, comme tous les montants de l'application.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Deux de vos élèves s'appellent Martin et l'application a attribué un virement au
+                mauvais. Ouvrez le paiement avec « Modifier », choisissez l'autre élève et
+                enregistrez. Autre cas, un virement de 279.99 CHF est enregistré comme un paiement de
+                280.00 CHF.
+              {% endblocktranslate %}
+            </p>
+          </div>
+        </div>
+      </section>
       <section id="settings" class="card help-section mb-4">
         <h2 class="card-header h5 fw-semibold">{% translate "Paramètres" %}</h2>
         <div class="card-body">
@@ -905,6 +1060,25 @@
               {% blocktranslate trimmed %}
                 Le jour limite est le 10. Un virement reçu le 12 novembre pour novembre est « payé en
                 retard ». Si vous passez le jour limite au 15, ce même virement n'est plus en retard.
+              {% endblocktranslate %}
+            </p>
+          </div>
+          <h3 class="h6 fw-semibold">{% translate "Les mots-clés de l'import bancaire" %}</h3>
+          <p>
+            {% blocktranslate trimmed %}
+              Ces mots aident à repérer les paiements d'élèves dans un relevé. Un virement dont la
+              communication contient l'un d'eux est retenu pour vérification, même si l'expéditeur
+              est inconnu. Écrivez un mot par ligne, sans vous soucier des majuscules ni des accents.
+              Une modification ne vaut que pour les prochains imports.
+            {% endblocktranslate %}
+          </p>
+          <div class="help-example">
+            <div class="help-example__label">{% translate "Exemple" %}</div>
+            <p class="mb-0">
+              {% blocktranslate trimmed %}
+                Vous donnez aussi des cours de piano. Ajoutez « piano » à la liste. Au prochain
+                import, un virement d'un inconnu portant « leçon de piano » vous sera proposé à
+                vérifier au lieu d'être classé non professionnel.
               {% endblocktranslate %}
             </p>
           </div>

@@ -6,11 +6,8 @@ from django.http import QueryDict
 from django.utils.translation import gettext_lazy as _
 
 from core.apps.accounts.models import Profession
-from core.utils.forms import (
-    ROUNDING_STEP,
-    MonthField,
-    validate_rounded_to_five_centimes,
-)
+from core.utils.forms import MonthField, validate_rounded_to_five_centimes
+from core.utils.money import ROUNDING_STEP
 
 from .models import Payer, Plan, Student
 from .selectors import payer_list, plan_assignable_list
@@ -285,3 +282,13 @@ class StudentPauseForm(forms.Form):
             format="%Y-%m-%d", attrs={"class": "form-control", "type": "date"}
         ),
     )
+
+
+class ReferenceNameAliasForm(forms.Form):
+    """An extra name under which bank transfers arrive."""
+
+    name = forms.CharField(max_length=150)
+
+    def clean_name(self) -> str:
+        name: str = self.cleaned_data["name"]
+        return name.strip()

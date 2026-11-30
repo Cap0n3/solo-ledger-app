@@ -43,6 +43,15 @@
               {{ student.reference_name }}
               {% if student.payer %}<span class="small text-secondary">({% translate "celle du payeur" %})</span>{% endif %}
             </dd>
+            <dt class="col-sm-5">{% translate "Autres noms reconnus" %}</dt>
+            <dd class="col-sm-7">
+              {% url 'students:student_reference_name_alias_create' student.pk as alias_add_url %}
+              {% if student.payer %}
+                {% include "students/includes/reference_name_aliases.html" with aliases=reference_name_aliases is_editable=False %}
+              {% else %}
+                {% include "students/includes/reference_name_aliases.html" with aliases=reference_name_aliases is_editable=True add_url=alias_add_url %}
+              {% endif %}
+            </dd>
             <dt class="col-sm-5">{% translate "Payeur" %}</dt>
             <dd class="col-sm-7">
               {% if student.payer %}

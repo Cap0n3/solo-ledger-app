@@ -17,6 +17,11 @@
             <dd class="col-sm-7">
               {{ payer.reference_name }}
             </dd>
+            <dt class="col-sm-5">{% translate "Autres noms reconnus" %}</dt>
+            <dd class="col-sm-7">
+              {% url 'students:payer_reference_name_alias_create' payer.pk as alias_add_url %}
+              {% include "students/includes/reference_name_aliases.html" with aliases=reference_name_aliases is_editable=True add_url=alias_add_url %}
+            </dd>
             <dt class="col-sm-5">{% translate "E-mail" %}</dt>
             <dd class="col-sm-7">
               {{ payer.email|default:"—" }}

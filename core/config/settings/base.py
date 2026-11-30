@@ -55,6 +55,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "core.apps.accounts.context_processors.current_profession",
                 "core.apps.accounts.context_processors.navigation",
+                "core.apps.bank_imports.context_processors.bank_transactions",
             ],
         },
     },

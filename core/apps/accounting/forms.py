@@ -11,7 +11,8 @@ from django_stubs_ext import StrOrPromise
 from core.apps.accounts.models import Profession
 from core.apps.students.models import Payer, Student
 from core.apps.students.selectors import payer_list, student_list
-from core.utils.forms import ROUNDING_STEP, validate_rounded_to_five_centimes
+from core.utils.forms import validate_rounded_to_five_centimes
+from core.utils.money import ROUNDING_STEP
 
 from .models import (
     ExpectedPayment,
@@ -72,6 +73,23 @@ def _notes_field() -> forms.CharField:
         required=False,
         widget=forms.Textarea(attrs={"class": "form-control", "rows": 2}),
     )
+
+
+def bank_facts_lock(form: forms.Form, payment: Payment) -> None:
+    """Show the day and the amount of a payment without letting them change.
+
+    Business rule (SPECS « Import et vérification des paiements »): a payment
+    that comes from the bank keeps the day and the amount of the statement. A
+    disabled field ignores what is posted and keeps its initial value.
+    """
+    locked_values: dict[str, object] = {
+        "received_on": payment.received_on,
+        "amount": payment.amount,
+    }
+    for name, value in locked_values.items():
+        field = form.fields[name]
+        field.disabled = True
+        field.initial = value
 
 
 class PaymentForm(forms.Form):

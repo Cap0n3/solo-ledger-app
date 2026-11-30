@@ -17,6 +17,7 @@ from .forms import (
     LoginForm,
     PasswordChangeForm,
     PaymentDueDayForm,
+    PaymentKeywordsForm,
     ProfileForm,
 )
 from .selectors import lesson_year_get, lesson_year_list
@@ -24,6 +25,7 @@ from .services import (
     lesson_year_create,
     lesson_year_update,
     profession_payment_due_day_update,
+    profession_payment_keywords_update,
     user_avatar_remove,
     user_avatar_update,
     user_profile_update,
@@ -63,11 +65,15 @@ def _settings_response(
     profile_form: ProfileForm,
     avatar_form: AvatarForm,
     payment_due_day_form: PaymentDueDayForm | None = None,
+    payment_keywords_form: PaymentKeywordsForm | None = None,
 ) -> HttpResponse:
     if payment_due_day_form is None:
         payment_due_day_form = PaymentDueDayForm.for_profession(request.profession)
+    if payment_keywords_form is None:
+        payment_keywords_form = PaymentKeywordsForm.for_profession(request.profession)
     context = {
         "payment_due_day_form": payment_due_day_form,
+        "payment_keywords_form": payment_keywords_form,
         "page_title": _("Paramètres"),
         "page_subtitle": _("Informations du compte et de l'activité"),
         "profile_form": profile_form,
@@ -125,6 +131,25 @@ def avatar_remove_view(request: ProfessionHttpRequest) -> HttpResponse:
     user_avatar_remove(user=request.user)
     messages.success(request, _("Avatar supprimé."))
     return redirect("accounts:settings")
+
+
+@profession_required
+@require_POST
+def payment_keywords_update_view(request: ProfessionHttpRequest) -> HttpResponse:
+    payment_keywords_form = PaymentKeywordsForm(request.POST)
+    if payment_keywords_form.is_valid():
+        profession_payment_keywords_update(
+            profession=request.profession,
+            payment_keywords=payment_keywords_form.cleaned_data["payment_keywords"],
+        )
+        messages.success(request, _("Mots-clés mis à jour."))
+        return redirect("accounts:settings")
+    return _settings_response(
+        request,
+        profile_form=ProfileForm.for_user(request.user),
+        avatar_form=AvatarForm(),
+        payment_keywords_form=payment_keywords_form,
+    )
 
 
 @profession_required

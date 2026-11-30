@@ -25,6 +25,7 @@ from .forms import (
     PlanAssignForm,
     PlanAssignmentEndForm,
     PlanForm,
+    ReferenceNameAliasForm,
     StudentForm,
     StudentPauseForm,
 )
@@ -169,6 +170,12 @@ def student_detail(request: ProfessionHttpRequest, student_id: int) -> HttpRespo
         "page_title": student.full_name,
         "page_subtitle": _("Fiche de l'élève"),
         "student": student,
+        # A student attached to a payer is recognised by the payer's names.
+        "reference_name_aliases": (
+            selectors.reference_name_alias_list(payer=student.payer)
+            if student.payer is not None
+            else selectors.reference_name_alias_list(student=student)
+        ),
         "status": selectors.student_status(student=student, today=today),
         "pauses": selectors.student_pause_list(student=student),
         "current_plan": selectors.student_current_plan(student=student, month=month),
@@ -510,6 +517,7 @@ def payer_detail(request: ProfessionHttpRequest, payer_id: int) -> HttpResponse:
         "page_title": payer.name,
         "page_subtitle": _("Fiche du payeur"),
         "payer": payer,
+        "reference_name_aliases": selectors.reference_name_alias_list(payer=payer),
         "student_items": selectors.student_list_items(students=students, today=today),
         "payer_id_text": str(payer.pk),
         "is_deletable": selectors.payer_is_deletable(payer=payer),
@@ -720,3 +728,67 @@ def plan_delete(request: ProfessionHttpRequest, plan_id: int) -> HttpResponse:
     else:
         messages.success(request, _("Formule supprimée."))
     return redirect("students:plan_list")
+
+
+# --- Reference names -----------------------------------------------------------
+
+
+def _reference_name_alias_add(
+    request: ProfessionHttpRequest,
+    *,
+    student: Student | None = None,
+    payer: Payer | None = None,
+) -> None:
+    """Add the posted name to a student or a payer; refusals become messages."""
+    form = ReferenceNameAliasForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, _("Indiquez le nom à ajouter."))
+        return
+    try:
+        services.reference_name_alias_create(
+            name=form.cleaned_data["name"], student=student, payer=payer
+        )
+    except ValidationError as error:
+        for message in error.messages:
+            messages.error(request, message)
+    else:
+        messages.success(request, _("Nom de référence ajouté."))
+
+
+@profession_required
+@require_POST
+def student_reference_name_alias_create(
+    request: ProfessionHttpRequest, student_id: int
+) -> HttpResponse:
+    student = selectors.student_get(
+        profession=request.profession, student_id=student_id
+    )
+    _reference_name_alias_add(request, student=student)
+    return redirect("students:student_detail", student_id=student.pk)
+
+
+@profession_required
+@require_POST
+def payer_reference_name_alias_create(
+    request: ProfessionHttpRequest, payer_id: int
+) -> HttpResponse:
+    payer = selectors.payer_get(profession=request.profession, payer_id=payer_id)
+    _reference_name_alias_add(request, payer=payer)
+    return redirect("students:payer_detail", payer_id=payer.pk)
+
+
+@profession_required
+@require_POST
+def reference_name_alias_delete(
+    request: ProfessionHttpRequest, alias_id: int
+) -> HttpResponse:
+    alias = selectors.reference_name_alias_get(
+        profession=request.profession, alias_id=alias_id
+    )
+    student_id = alias.student_id
+    payer_id = alias.payer_id
+    services.reference_name_alias_delete(alias=alias)
+    messages.success(request, _("Nom de référence retiré."))
+    if student_id is not None:
+        return redirect("students:student_detail", student_id=student_id)
+    return redirect("students:payer_detail", payer_id=payer_id)

@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils.translation import gettext as _
 
 from core.apps.accounts.models import Profession
+from core.apps.bank_imports.models import BankTransaction
 from core.apps.students.models import Payer, Student
 from core.utils.months import date_add_months
 
@@ -299,11 +300,13 @@ def payment_create(
     allocations: Sequence[AllocationInput],
     student: Student | None = None,
     payer: Payer | None = None,
+    bank_transaction: BankTransaction | None = None,
 ) -> Payment:
     """Record a monthly payment and allocate it to the months given.
 
     Business rule: a payment is about a single student, or a single payer
     settling a family plan. Whatever is not allocated stays a credit.
+    `bank_transaction` is the bank transaction the payment comes from, if any.
     """
     payment = Payment(
         profession=profession,
@@ -314,6 +317,7 @@ def payment_create(
         amount=amount,
         method=method,
         notes=notes,
+        bank_transaction=bank_transaction,
     )
     payment.full_clean()
     payment.save()
@@ -331,6 +335,27 @@ def payment_create(
     return payment
 
 
+def _bank_payment_validate(
+    *, payment: Payment, received_on: date, amount: Decimal
+) -> None:
+    """Business rule (SPECS « Import et vérification des paiements »): a
+    payment that comes from the bank keeps the day and the amount of the
+    statement; only its target and its months can be corrected."""
+    if not payment.is_from_bank:
+        return
+    has_bank_fact_changed = (
+        received_on != payment.received_on or amount != payment.amount
+    )
+    if has_bank_fact_changed:
+        raise ValidationError(
+            _(
+                "Ce paiement vient du relevé bancaire : sa date et son montant ne "
+                "se modifient pas."
+            ),
+            code="bank_payment_locked",
+        )
+
+
 @transaction.atomic
 def payment_update(
     *,
@@ -346,6 +371,7 @@ def payment_update(
     """Correct a monthly payment; its allocations are replaced by those given."""
     if payment.is_one_off:
         raise ValueError("Use one_off_income_update for a one-off income.")
+    _bank_payment_validate(payment=payment, received_on=received_on, amount=amount)
     previous_student = payment.student
     previous_payer = payment.payer
     payment.allocations.all().delete()
@@ -401,11 +427,13 @@ def one_off_income_create(
     label: str,
     notes: str,
     student: Student | None,
+    bank_transaction: BankTransaction | None = None,
 ) -> Payment:
     """Record a one-off income (single lesson, gift voucher).
 
     Business rule (SPECS « Recettes ponctuelles »): it is never allocated to a
-    month and the link to a student is optional.
+    month and the link to a student is optional. `bank_transaction` is the
+    bank transaction the income comes from, if any.
     """
     payment = Payment(
         profession=profession,
@@ -416,6 +444,7 @@ def one_off_income_create(
         method=method,
         label=label,
         notes=notes,
+        bank_transaction=bank_transaction,
     )
     payment.full_clean()
     payment.save()
@@ -441,6 +470,7 @@ def one_off_income_update(
 ) -> Payment:
     if not payment.is_one_off:
         raise ValueError("Use payment_update for a monthly payment.")
+    _bank_payment_validate(payment=payment, received_on=received_on, amount=amount)
     payment.student = student
     payment.received_on = received_on
     payment.amount = amount

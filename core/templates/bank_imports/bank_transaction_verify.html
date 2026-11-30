@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% load i18n money %}
+
+{% block page_actions %}
+  <a class="btn btn-outline-secondary" href="{{ back_url }}">{% translate "Retour aux transactions" %}</a>
+{% endblock page_actions %}
+{% block content %}
+  <div class="row g-4">
+    <div class="col-lg-5">
+      <div class="card mb-4">
+        <div class="card-header fw-semibold">{% translate "Transaction" %}</div>
+        <div class="card-body">
+          <dl class="row mb-0">
+            <dt class="col-sm-4">{% translate "Date" %}</dt>
+            <dd class="col-sm-8">
+              {{ bank_transaction.booked_on|date:"d.m.Y" }}
+            </dd>
+            <dt class="col-sm-4">{% translate "Montant" %}</dt>
+            <dd class="col-sm-8">
+              <span class="fw-semibold">{{ bank_transaction.amount|chf }}</span>
+              {% if bank_transaction.amount != bank_transaction.rounded_amount %}
+                <div class="small text-secondary">
+                  {% blocktranslate trimmed with amount=bank_transaction.rounded_amount|chf %}
+                    Enregistré arrondi : {{ amount }}
+                  {% endblocktranslate %}
+                </div>
+              {% endif %}
+            </dd>
+            <dt class="col-sm-4">{% translate "Expéditeur" %}</dt>
+            <dd class="col-sm-8">
+              {{ bank_transaction.sender_text|default:"—" }}
+            </dd>
+            <dt class="col-sm-4">{% translate "Communication" %}</dt>
+            <dd class="col-sm-8">
+              {{ bank_transaction.communication|default:"—" }}
+            </dd>
+          </dl>
+        </div>
+        <div class="card-footer small text-secondary text-break">{{ bank_transaction.notification_text }}</div>
+      </div>
+      <div class="card">
+        <div class="card-header fw-semibold">{% translate "Signes relevés" %}</div>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item">
+            {% if analysis.name_targets %}
+              {% translate "Nom reconnu :" %}
+              {% for target in analysis.name_targets %}
+                <span class="fw-semibold">{{ target }}</span>
+                {% if not forloop.last %},{% endif %}
+              {% endfor %}
+            {% else %}
+              <span class="text-secondary">{% translate "Aucun nom de référence reconnu." %}</span>
+            {% endif %}
+          </li>
+          <li class="list-group-item">
+            {% if analysis.is_amount_known %}
+              {% translate "Le montant correspond à une mensualité ou à un prix de formule." %}
+            {% else %}
+              <span class="text-secondary">{% translate "Le montant ne correspond à aucune formule." %}</span>
+            {% endif %}
+          </li>
+          <li class="list-group-item">
+            {% if analysis.keyword %}
+              {% blocktranslate trimmed with keyword=analysis.keyword %}
+                La communication contient le mot-clé « {{ keyword }} ».
+              {% endblocktranslate %}
+            {% else %}
+              <span class="text-secondary">{% translate "Aucun mot-clé dans la communication." %}</span>
+            {% endif %}
+          </li>
+          <li class="list-group-item">
+            {% if analysis.has_invoice_reference %}
+              {% translate "La communication contient une référence de facture." %}
+            {% else %}
+              <span class="text-secondary">{% translate "Aucune référence de facture." %}</span>
+            {% endif %}
+          </li>
+        </ul>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      {% if analysis.payment_candidates %}
+        <div class="card border-warning mb-4">
+          <div class="card-header fw-semibold">{% translate "Un paiement déjà saisi ressemble à cette transaction" %}</div>
+          <ul class="list-group list-group-flush">
+            {% for payment in analysis.payment_candidates %}
+              <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>
+                  {% if payment.student %}
+                    {{ payment.student.full_name }}
+                  {% else %}
+                    {{ payment.payer.name }}
+                  {% endif %}
+                  <span class="text-secondary">· {{ payment.received_on|date:"d.m.Y" }} · {{ payment.amount|chf }}</span>
+                </span>
+                <form method="post"
+                      action="{% url 'bank_imports:payment_match_link' bank_transaction.pk payment.pk %}">
+                  {% csrf_token %}
+                  <button type="submit"
+                          class="btn btn-primary btn-sm">{% translate "C'est ce paiement" %}</button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+          <div class="card-footer small text-secondary">
+            {% translate "La transaction sera reliée à ce paiement, sans en créer un second." %}
+          </div>
+        </div>
+      {% endif %}
+      <div class="card mb-4">
+        <div class="card-header fw-semibold">{% translate "Paiement d'élève" %}</div>
+        <div class="card-body">
+          {% if analysis.proposal %}
+            {% for warning in analysis.proposal.warnings %}
+              <div class="alert alert-warning py-2" role="alert">{{ warning.label }}</div>
+            {% endfor %}
+            {% if analysis.proposal.shares %}
+              <p class="mb-2">
+                {% blocktranslate trimmed with target=analysis.single_target %}
+                  Pour {{ target }}, ce paiement réglerait :
+                {% endblocktranslate %}
+              </p>
+              <ul>
+                {% for share in analysis.proposal.shares %}
+                  <li>{{ share.expected_payment.month|date:"F Y" }} · {{ share.amount|chf }}</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          {% endif %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="{{ action_match }}">
+            {% if match_form.non_field_errors %}
+              <div class="alert alert-danger" role="alert">
+                {% for error in match_form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+            {% for target_field, amount_field in match_form.line_fields %}
+              <div class="row g-2 mb-2">
+                <div class="col-md-8">
+                  <label class="form-label{% if not forloop.first %} visually-hidden{% endif %}"
+                         for="{{ target_field.id_for_label }}">{{ target_field.label }}</label>
+                  {{ target_field }}
+                  {% for error in target_field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label{% if not forloop.first %} visually-hidden{% endif %}"
+                         for="{{ amount_field.id_for_label }}">{{ amount_field.label }}</label>
+                  {{ amount_field }}
+                  {% for error in amount_field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                </div>
+              </div>
+            {% endfor %}
+            <p class="form-text">
+              {% blocktranslate trimmed with amount=bank_transaction.rounded_amount|chf %}
+                Une ligne par élève ou payeur. Les montants doivent totaliser {{ amount }}. Chaque
+                paiement règle les plus anciens mois impayés ; la répartition se corrige ensuite
+                sur le paiement.
+              {% endblocktranslate %}
+            </p>
+            {% if not analysis.name_targets and bank_transaction.sender_text %}
+              <div class="border rounded p-3 mb-3">
+                <div class="form-check mb-2">
+                  {{ match_form.remember_name }}
+                  <label class="form-check-label"
+                         for="{{ match_form.remember_name.id_for_label }}">
+                    {{ match_form.remember_name.label }}
+                  </label>
+                </div>
+                <label class="form-label"
+                       for="{{ match_form.alias_name.id_for_label }}">{{ match_form.alias_name.label }}</label>
+                {{ match_form.alias_name }}
+                {% for error in match_form.alias_name.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+                <div class="form-text">{{ match_form.alias_name.help_text }}</div>
+              </div>
+            {% endif %}
+            <button type="submit" class="btn btn-primary">{% translate "Enregistrer le paiement" %}</button>
+          </form>
+        </div>
+      </div>
+      <div class="card mb-4">
+        <div class="card-header fw-semibold">{% translate "Recette ponctuelle" %}</div>
+        <div class="card-body">
+          <p class="text-secondary">
+            {% translate "Pour un bon cadeau ou un cours à la carte payé par virement. La recette n'est attribuée à aucun mois." %}
+          </p>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="{{ action_one_off }}">
+            {% include "includes/form.html" with form=one_off_form %}
+            <button type="submit"
+                    class="btn btn-outline-primary">{% translate "Enregistrer la recette ponctuelle" %}</button>
+          </form>
+        </div>
+      </div>
+      {% if status != "non_professional" %}
+        <div class="card">
+          <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="text-secondary">{% translate "Ce crédit n'a rien à voir avec votre activité ?" %}</span>
+            <form method="post"
+                  action="{% url 'bank_imports:bank_transaction_mark_non_professional' bank_transaction.pk %}">
+              {% csrf_token %}
+              <button type="submit"
+                      class="btn btn-outline-secondary">{% translate "Classer non professionnel" %}</button>
+            </form>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock content %}

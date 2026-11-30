@@ -29,7 +29,18 @@
       <a class="nav-link{% if nav_section == 'expenses' %} active{% endif %}"
          href="{% url 'accounting:expense_list' %}">{% translate "Dépenses" %}</a>
       <a class="nav-link{% if nav_section == 'bank_imports' %} active{% endif %}"
-         href="{% url 'bank_imports:bank_statement_list' %}">{% translate "Import bancaire" %}</a>
+         href="{% url 'bank_imports:bank_statement_list' %}">
+        {% translate "Import bancaire" %}
+        {% if bank_transactions_to_verify_count %}
+          {% blocktranslate trimmed count counter=bank_transactions_to_verify_count asvar to_verify_title %}
+            {{ counter }} transaction à vérifier
+          {% plural %}
+            {{ counter }} transactions à vérifier
+          {% endblocktranslate %}
+          <span class="badge rounded-pill text-bg-warning ms-1"
+                title="{{ to_verify_title }}">{{ bank_transactions_to_verify_count }}</span>
+        {% endif %}
+      </a>
       <a class="nav-link{% if nav_section == 'statistics' %} active{% endif %}"
          href="{% url 'reports:statistics' %}">{% translate "Statistiques" %}</a>
       <a class="nav-link{% if nav_section == 'income_statement' %} active{% endif %}"

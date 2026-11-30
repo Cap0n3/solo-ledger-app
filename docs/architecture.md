@@ -20,7 +20,8 @@ core/
 │   ├── students/      Plan, Payer, Student, StudentPause, PlanAssignment
 │   ├── accounting/    ExpectedPayment, Payment, PaymentAllocation, ExpenseCategory, Expense,
 │   │                  RecurringExpense
-│   ├── bank_imports/  relevés bancaires (page provisoire, tranche 4)
+│   ├── bank_imports/  BankStatement, BankTransaction, parsers/ (lecture du CSV),
+│   │                  matching.py (comparaison de textes)
 │   └── reports/       tableau de bord, statistiques, compte d'exploitation (tranches 2 et 5)
 ├── e2e/               tests de bout en bout dans un navigateur headless
 ├── utils/             helpers partagés : mois (months.py), champs de formulaire (forms.py)
@@ -36,6 +37,11 @@ opération qui change ce qui est dû. C'est un appel explicite plutôt qu'un sig
 lit dans le service ce qu'il déclenche, et tout reste dans la même transaction. `accounting`
 n'importe jamais `students.services` ni `accounts.services`, ce qui évite les imports
 circulaires.
+
+`bank_imports` est au-dessus de tout le monde : ses services appellent ceux de `accounting`
+(`payment_create`, `one_off_income_create`) et de `students` (noms de référence). Dans l'autre
+sens, `accounting` ne connaît de `bank_imports` que le modèle `BankTransaction`, pour la clé
+`Payment.bank_transaction` ; il n'importe ni ses services ni ses selectors.
 
 Les settings sont découpés par environnement. `manage.py` prend `development` par défaut,
 pytest force `test` via `pyproject.toml`, et la production lit tout depuis l'environnement.
@@ -97,8 +103,10 @@ appartient toujours à l'utilisateur, sinon la plus ancienne du compte. Les type
 `AuthenticatedHttpRequest` et `ProfessionHttpRequest` (`accounts/types.py`) existent pour
 mypy : Django passe toujours un `HttpRequest`, ils ne servent jamais à un `isinstance`.
 
-Deux context processors complètent chaque page : `current_profession` pour l'en-tête de la
-barre latérale, `navigation` qui déduit `nav_section` de l'URL résolue pour surligner le menu.
+Trois context processors complètent chaque page : `current_profession` pour l'en-tête de la
+barre latérale, `navigation` qui déduit `nav_section` de l'URL résolue pour surligner le menu,
+et `bank_transactions` (`bank_imports/context_processors.py`) qui compte les transactions à
+vérifier pour la pastille du menu « Import bancaire ».
 
 La page d'aide (`accounts:help`, gabarit `accounts/help.html`) est statique et n'affiche
 aucune donnée de l'utilisateur : sa vue exige seulement une connexion. Ses sections portent

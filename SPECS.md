@@ -281,6 +281,14 @@ Après l'import d'un fichier CSV bancaire, les transactions doivent être prése
 
 Une fois le paiement associé à un élève, il est attribué aux mois selon la règle décrite dans « Attribution des paiements aux mois ».
 
+Lorsque la correspondance est évidente (le nom désigne un seul élève ou un seul payeur, et le montant règle exactement une ou plusieurs mensualités dues, sans aucun des cas non évidents décrits plus haut), le paiement est créé et attribué dès l'import. Il est signalé comme « attribué automatiquement » et reste modifiable. Dans tous les autres cas, la transaction attend dans la liste « à vérifier » et rien n'est créé avant la décision de l'utilisateur.
+
+Le montant d'un paiement créé depuis l'import est arrondi aux 5 centimes, comme tout montant de l'application ; la transaction garde le montant exact du relevé.
+
+Si un paiement saisi à la main correspond déjà à une transaction importée (même élève ou payeur, même montant, date à trois jours près), la transaction est signalée « à vérifier » et l'utilisateur peut indiquer qu'il s'agit de ce paiement : les deux sont alors reliés, sans créer de second paiement.
+
+Un paiement issu de l'import garde la date et le montant du relevé : seuls l'élève ou le payeur et la répartition entre les mois se corrigent. Le supprimer renvoie la transaction dans la liste « à vérifier ».
+
 Un même relevé, ou des relevés couvrant des périodes qui se chevauchent, peuvent être importés plusieurs fois : les transactions déjà importées ne doivent pas être enregistrées en double.
 
 ### Nom de référence pour les paiements
@@ -288,6 +296,8 @@ Un même relevé, ou des relevés couvrant des périodes qui se chevauchent, peu
 Les transactions importées peuvent contenir plusieurs informations, notamment la date, le montant, le nom de la personne qui a effectué le paiement et le libellé du virement. Le nom du payeur peut être différent de celui de l'élève, par exemple lorsqu'un parent règle les cours d'un élève mineur.
 
 Chaque fiche élève devra donc comporter, en plus du nom de l'élève, un champ modifiable **« Nom de référence pour les paiements »**. Ce nom servira à faciliter le rapprochement des transactions bancaires avec les élèves. Pour les élèves regroupés sous un payeur, c'est le nom de référence du payeur qui est utilisé.
+
+Un élève ou un payeur peut avoir des **noms de référence supplémentaires**, par exemple lorsque l'autre parent fait parfois le virement. Ils se gèrent depuis la fiche. Lorsque l'utilisateur rattache à la main une transaction à un élève ou à un payeur, il peut demander que le nom de l'expéditeur soit retenu pour les prochains imports.
 
 ## Import et export CSV des élèves
 
@@ -328,7 +338,7 @@ Le nom du payeur et la communication sont contenus dans le champ `Texte de notif
 
 Le compte bancaire contient aussi des transactions sans rapport avec l'activité (achats personnels, assurances, transferts, subventions). L'application doit les écarter automatiquement et ne retenir que les transactions qui ressemblent à des paiements d'élèves.
 
-- **Les débits sont ignorés.** L'import bancaire ne sert qu'au rapprochement des paiements d'élèves ; les dépenses sont toujours saisies ou confirmées manuellement.
+- **Les débits sont ignorés.** L'import bancaire ne sert qu'au rapprochement des paiements d'élèves ; les dépenses sont toujours saisies ou confirmées manuellement. Les débits ne sont pas enregistrés : l'import indique seulement combien il en a écarté. Le fichier importé n'est pas conservé.
 - **Les crédits sont analysés** à l'aide de plusieurs signes distinctifs :
   - le nom du payeur correspond au nom de référence d'un élève ou d'un payeur (signe le plus fort) ;
   - le montant correspond à une mensualité attendue, à un multiple de celle-ci ou au prix d'une formule ;
@@ -347,7 +357,9 @@ L'application ne vérifie pas l'IBAN du fichier importé.
 
 ### Doublons
 
-En l'absence d'identifiant unique, une transaction est identifiée par la combinaison de sa date, de son montant et de son texte de notification. Deux transactions identiques dans un même fichier sont toutes deux conservées.
+En l'absence d'identifiant unique, une transaction est identifiée par la combinaison de sa date, de son montant et de son texte de notification. Deux transactions identiques dans un même fichier sont toutes deux conservées. Lors d'un nouvel import, les transactions identiques sont comptées : si le fichier en contient deux et que l'application en connaît déjà une, une seule est ajoutée.
+
+Un fichier qui ne peut pas être lu en entier (structure inconnue, date ou montant illisible, monnaie autre que le franc suisse) est refusé en bloc, avec le numéro de la ligne en cause : rien n'est enregistré.
 
 Cette structure peut évoluer au fil du temps, indépendamment de notre volonté. L'architecture doit donc isoler la logique de lecture et d'extraction des données afin qu'elle puisse être facilement adaptée si le format du fichier change.
 

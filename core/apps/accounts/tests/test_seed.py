@@ -11,6 +11,7 @@ from core.apps.accounting.models import (
 )
 from core.apps.accounts.management.commands.seed import SEED_PASSWORD
 from core.apps.accounts.models import LessonYear, Profession, User
+from core.apps.bank_imports.models import BankStatement, BankTransaction
 from core.apps.students.models import (
     Payer,
     Plan,
@@ -72,6 +73,16 @@ def test_seed_is_idempotent_and_creates_usable_accounts(settings):
     assert Payment.objects.count() == payment_count
     assert Expense.objects.count() == 32
     assert RecurringExpense.objects.count() == 6
+    # One fake statement per activity, never imported twice.
+    assert BankStatement.objects.count() == 2
+    guitar_transactions = BankTransaction.objects.filter(profession=guitar)
+    assert guitar_transactions.filter(is_non_professional=True).count() == 1
+    assert guitar_transactions.filter(is_auto_matched=True).count() == 1
+    assert guitar_transactions.count() == 4
+    assert all(
+        "TEST" in bank_transaction.sender_text
+        for bank_transaction in BankTransaction.objects.all()
+    )
     guitar_user = User.objects.get(username="test_guitar")
     assert guitar_user.check_password(SEED_PASSWORD)
     assert guitar_user.first_name.startswith("[TEST]")

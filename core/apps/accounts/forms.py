@@ -147,3 +147,30 @@ class PaymentDueDayForm(forms.Form):
     @classmethod
     def for_profession(cls, profession: Profession) -> Self:
         return cls(initial={"payment_due_day": profession.payment_due_day})
+
+
+class PaymentKeywordsForm(forms.Form):
+    payment_keywords = forms.CharField(
+        label=_("Mots-clés de l'import bancaire"),
+        required=False,
+        help_text=_(
+            "Un mot par ligne. Un virement dont la communication contient l'un de "
+            "ces mots est retenu comme un paiement d'élève possible, sans tenir "
+            "compte des majuscules ni des accents. Seuls les prochains imports "
+            "suivent une modification."
+        ),
+        widget=forms.Textarea(attrs={"class": "form-control", "rows": 8}),
+    )
+
+    @classmethod
+    def for_profession(cls, profession: Profession) -> Self:
+        return cls(initial={"payment_keywords": profession.payment_keywords})
+
+    def clean_payment_keywords(self) -> str:
+        """One keyword per line, without blanks or repeats."""
+        keywords: list[str] = []
+        for line in self.cleaned_data["payment_keywords"].splitlines():
+            keyword = line.strip()
+            if keyword and keyword not in keywords:
+                keywords.append(keyword)
+        return "\n".join(keywords)

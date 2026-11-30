@@ -13,6 +13,7 @@ from core.apps.accounting.seed import (
 from core.apps.accounts.models import Profession, User
 from core.apps.accounts.selectors import profession_list
 from core.apps.accounts.services import profession_create, user_create
+from core.apps.bank_imports.seed import seed_profession_bank_statement
 from core.apps.students.seed import seed_profession_students
 
 SEED_PASSWORD = "sololedger"
@@ -72,6 +73,7 @@ class Command(BaseCommand):
             seed_profession_recurring_expenses(
                 profession=profession, stdout=self.stdout
             )
+            seed_profession_bank_statement(profession=profession, stdout=self.stdout)
         self._admin_get_or_create()
         self.stdout.write(
             self.style.SUCCESS(

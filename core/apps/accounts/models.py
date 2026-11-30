@@ -13,6 +13,9 @@ from core.utils.months import month_range, month_span, validate_month_start
 
 LESSON_YEAR_MAX_MONTHS = 12
 PAYMENT_DUE_DAY_DEFAULT = 10
+# Words that make a bank transfer look like a student's payment (SPECS
+# « Transactions non professionnelles »), one per line.
+PAYMENT_KEYWORDS_DEFAULT = "cours\nguitare\nguitar\nchant\nleçon\nlesson\nlessons\nMGR"
 # Capped at 28 so the due day exists in every month, February included.
 PAYMENT_DUE_DAY_MAX = 28
 
@@ -66,6 +69,15 @@ class Profession(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(PAYMENT_DUE_DAY_MAX)],
         help_text=_("Un mois qui n'est pas entièrement payé ce jour-là est en retard."),
     )
+    payment_keywords = models.TextField(
+        _("mots-clés de l'import bancaire"),
+        blank=True,
+        default=PAYMENT_KEYWORDS_DEFAULT,
+        help_text=_(
+            "Un mot par ligne. Un virement dont la communication contient l'un de "
+            "ces mots ressemble à un paiement d'élève."
+        ),
+    )
     created_at = models.DateTimeField(_("créée le"), auto_now_add=True)
 
     class Meta:
@@ -86,6 +98,16 @@ class Profession(models.Model):
     def payment_due_date(self, month: date) -> date:
         """Last day on which `month` can be fully paid without being late."""
         return month.replace(day=self.payment_due_day)
+
+    @property
+    def payment_keyword_list(self) -> list[str]:
+        """The keywords of the bank import, one per non-empty line."""
+        keywords: list[str] = []
+        for line in self.payment_keywords.splitlines():
+            keyword = line.strip()
+            if keyword:
+                keywords.append(keyword)
+        return keywords
 
 
 class ProfessionOwnedModel(models.Model):

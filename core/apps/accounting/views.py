@@ -34,6 +34,7 @@ from .forms import (
     PaymentForm,
     RecurringExpenseForm,
     RecurringExpenseOccurrenceForm,
+    bank_facts_lock,
 )
 from .models import (
     ExpectedPayment,
@@ -857,8 +858,11 @@ def _payment_form_response(
     if payment is not None:
         cancel_url = _target_url(student=payment.student, payer=payment.payer)
 
+    is_from_bank = payment is not None and payment.is_from_bank
     if request.method == "POST":
         form = PaymentForm.for_profession(profession, data=request.POST)
+        if payment is not None and is_from_bank:
+            bank_facts_lock(form, payment)
         if form.is_valid():
             student: Student | None = form.cleaned_data["student"]
             payer: Payer | None = form.cleaned_data["payer"]
@@ -925,6 +929,8 @@ def _payment_form_response(
             )
     elif payment is not None:
         form = PaymentForm.for_payment(payment)
+        if is_from_bank:
+            bank_facts_lock(form, payment)
         months = selectors.allocatable_month_list(
             student=payment.student, payer=payment.payer, exclude_payment=payment
         )
@@ -976,6 +982,7 @@ def _payment_form_response(
         "is_proposal_refreshed": is_proposal_refreshed,
         "action_save": ACTION_SAVE,
         "cancel_url": cancel_url,
+        "is_from_bank": is_from_bank,
     }
     return render(request, "accounting/payment_form.html", context)
 
@@ -1025,8 +1032,11 @@ def _one_off_income_response(
     cancel_url = reverse("accounting:ledger_entry_list")
     if payment is not None:
         cancel_url = _target_url(student=payment.student, payer=None)
+    is_from_bank = payment is not None and payment.is_from_bank
     if request.method == "POST":
         form = OneOffIncomeForm.for_profession(profession, data=request.POST)
+        if payment is not None and is_from_bank:
+            bank_facts_lock(form, payment)
         if form.is_valid():
             student: Student | None = form.cleaned_data["student"]
             try:
@@ -1057,6 +1067,8 @@ def _one_off_income_response(
                 return redirect(_target_url(student=student, payer=None))
     elif payment is not None:
         form = OneOffIncomeForm.for_payment(payment)
+        if is_from_bank:
+            bank_facts_lock(form, payment)
     else:
         initial: dict[str, object] = {
             "received_on": timezone.localdate(),
@@ -1074,9 +1086,16 @@ def _one_off_income_response(
         "page_title": _("Recette ponctuelle"),
         "page_subtitle": _("Cours à la carte, bon cadeau"),
         "form": form,
-        "intro": _(
-            "Une recette ponctuelle n'est attribuée à aucun mois : elle ne solde "
-            "ni mensualité ni arriéré."
+        "intro": (
+            _(
+                "Cette recette vient du relevé bancaire : sa date et son montant "
+                "ne se modifient pas."
+            )
+            if is_from_bank
+            else _(
+                "Une recette ponctuelle n'est attribuée à aucun mois : elle ne "
+                "solde ni mensualité ni arriéré."
+            )
         ),
         "submit_label": _("Enregistrer"),
         "cancel_url": cancel_url,

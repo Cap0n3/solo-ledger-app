@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% load i18n money %}
+
+{% block page_actions %}
+  <a class="btn btn-outline-secondary"
+     href="{% url 'bank_imports:bank_statement_list' %}">{% translate "Importer un relevé" %}</a>
+{% endblock page_actions %}
+{% block content %}
+  <ul class="nav nav-pills mb-3">
+    {% for tab_status, tab_label, tab_count in tabs %}
+      <li class="nav-item">
+        <a class="nav-link{% if tab_status == status %} active{% endif %}"
+           {% if tab_status == status %}aria-current="page"{% endif %}
+           href="?status={{ tab_status.value }}">
+          {{ tab_label }}
+          <span class="badge rounded-pill text-bg-light border ms-1">{{ tab_count }}</span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+  <div class="card">
+    {% if transactions %}
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th scope="col">{% translate "Date" %}</th>
+              <th scope="col">{% translate "Expéditeur" %}</th>
+              <th scope="col">{% translate "Communication" %}</th>
+              <th scope="col" class="text-end">{% translate "Montant" %}</th>
+              {% if status == "matched" %}
+                <th scope="col">{% translate "Paiements" %}</th>
+              {% else %}
+                <th scope="col" class="text-end">{% translate "Actions" %}</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for bank_transaction in transactions %}
+              <tr>
+                <td class="text-nowrap">{{ bank_transaction.booked_on|date:"d.m.Y" }}</td>
+                <td>
+                  {% if bank_transaction.sender_text %}
+                    {{ bank_transaction.sender_text|truncatechars:60 }}
+                  {% else %}
+                    <span class="text-secondary">{{ bank_transaction.notification_text|truncatechars:60 }}</span>
+                  {% endif %}
+                </td>
+                <td>{{ bank_transaction.communication|truncatechars:60|default:"—" }}</td>
+                <td class="text-end text-nowrap fw-semibold">{{ bank_transaction.amount|chf }}</td>
+                {% if status == "matched" %}
+                  <td>
+                    {% if bank_transaction.is_auto_matched %}
+                      <span class="badge text-bg-light border mb-1">{% translate "Attribué automatiquement" %}</span>
+                    {% endif %}
+                    {% for payment in bank_transaction.payments.all %}
+                      <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span>
+                          {% if payment.is_one_off %}
+                            {{ payment.label }}
+                          {% elif payment.student %}
+                            {{ payment.student.full_name }}
+                          {% else %}
+                            {{ payment.payer.name }}
+                          {% endif %}
+                          <span class="text-secondary">· {{ payment.amount|chf }}</span>
+                        </span>
+                        {% if payment.is_one_off %}
+                          <a class="btn btn-outline-secondary btn-sm"
+                             href="{% url 'accounting:one_off_income_update' payment.pk %}">{% translate "Modifier" %}</a>
+                        {% else %}
+                          <a class="btn btn-outline-secondary btn-sm"
+                             href="{% url 'accounting:payment_update' payment.pk %}">{% translate "Modifier" %}</a>
+                        {% endif %}
+                        <form method="post"
+                              action="{% url 'bank_imports:payment_match_unlink' payment.pk %}">
+                          {% csrf_token %}
+                          <button type="submit"
+                                  class="btn btn-outline-secondary btn-sm">{% translate "Détacher" %}</button>
+                        </form>
+                        <a class="btn btn-outline-danger btn-sm"
+                           href="{% url 'accounting:payment_delete' payment.pk %}">{% translate "Supprimer" %}</a>
+                      </div>
+                    {% endfor %}
+                  </td>
+                {% elif status == "non_professional" %}
+                  <td class="text-end">
+                    <form method="post"
+                          action="{% url 'bank_imports:bank_transaction_mark_professional' bank_transaction.pk %}">
+                      {% csrf_token %}
+                      <button type="submit"
+                              class="btn btn-outline-secondary btn-sm">{% translate "Reclasser" %}</button>
+                    </form>
+                  </td>
+                {% else %}
+                  <td class="text-end">
+                    <a class="btn btn-primary btn-sm"
+                       href="{% url 'bank_imports:bank_transaction_verify' bank_transaction.pk %}">{% translate "Vérifier" %}</a>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if status == "matched" %}
+        <div class="card-footer small text-secondary">
+          {% translate "« Modifier » corrige l'élève ou la répartition entre les mois. « Détacher » garde le paiement et renvoie la transaction dans « À vérifier ». « Supprimer » efface le paiement, et la transaction revient aussi dans « À vérifier »." %}
+        </div>
+      {% elif status == "non_professional" %}
+        <div class="card-footer small text-secondary">
+          {% translate "Ces crédits ne présentent aucun signe d'un paiement d'élève, ou vous les avez écartés. « Reclasser » permet d'en faire un paiement d'élève ou une recette ponctuelle." %}
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="card-body text-secondary">
+        {% if status == "matched" %}
+          {% translate "Aucune transaction attribuée pour le moment." %}
+        {% elif status == "non_professional" %}
+          {% translate "Aucune transaction non professionnelle." %}
+        {% else %}
+          {% translate "Aucune transaction à vérifier." %}
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock content %}

@@ -8,7 +8,14 @@ from django.shortcuts import get_object_or_404
 from core.apps.accounts.models import Profession
 from core.utils.months import month_add, month_start
 
-from .models import Payer, Plan, PlanAssignment, Student, StudentPause
+from .models import (
+    Payer,
+    Plan,
+    PlanAssignment,
+    ReferenceNameAlias,
+    Student,
+    StudentPause,
+)
 
 
 def plan_list(*, profession: Profession) -> QuerySet[Plan]:
@@ -269,3 +276,62 @@ def payer_list_items(*, profession: Profession, month: date) -> list[PayerListIt
             )
         )
     return items
+
+
+# --- Reference names -----------------------------------------------------------
+
+
+def reference_name_alias_list(
+    *, student: Student | None = None, payer: Payer | None = None
+) -> QuerySet[ReferenceNameAlias]:
+    """Extra reference names of one target.
+
+    The target must come from a profession-filtered selector.
+    """
+    if (student is None) == (payer is None):
+        raise ValueError("Exactly one of student or payer is required.")
+    if student is not None:
+        return ReferenceNameAlias.objects.filter(student=student)
+    return ReferenceNameAlias.objects.filter(payer=payer)
+
+
+def reference_name_alias_get(
+    *, profession: Profession, alias_id: int
+) -> ReferenceNameAlias:
+    aliases = ReferenceNameAlias.objects.filter(profession=profession)
+    return get_object_or_404(aliases.select_related("student", "payer"), pk=alias_id)
+
+
+@dataclass(frozen=True)
+class ReferenceNameEntry:
+    """Every name under which bank transfers arrive for one sender: a payer,
+    or a student who pays for themself."""
+
+    names: list[str]
+    payer: Payer | None
+    student: Student | None
+
+
+def reference_name_directory(*, profession: Profession) -> list[ReferenceNameEntry]:
+    """The reference names of a profession, extra names included.
+
+    Business rule (SPECS « Nom de référence pour les paiements »): for students
+    grouped under a payer, the payer's names are the ones used; their own are
+    ignored. Ended students stay in: someone may pay after the lessons stopped.
+    """
+    entries: list[ReferenceNameEntry] = []
+    payers = payer_list(profession=profession).prefetch_related(
+        "reference_name_aliases"
+    )
+    for payer in payers:
+        names = [payer.reference_name]
+        for alias in payer.reference_name_aliases.all():
+            names.append(alias.name)
+        entries.append(ReferenceNameEntry(names=names, payer=payer, student=None))
+    students = Student.objects.filter(profession=profession, payer__isnull=True)
+    for student in students.prefetch_related("reference_name_aliases"):
+        names = [student.reference_name]
+        for alias in student.reference_name_aliases.all():
+            names.append(alias.name)
+        entries.append(ReferenceNameEntry(names=names, payer=None, student=student))
+    return entries

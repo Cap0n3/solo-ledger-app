@@ -35,6 +35,11 @@ erDiagram
     Profession ||--o{ RecurringExpense : "prévoit"
     ExpenseCategory ||--o{ RecurringExpense : "classe"
     RecurringExpense |o--o{ Expense : "produit"
+    Profession ||--o{ BankStatement : "importe"
+    BankStatement ||--o{ BankTransaction : "apporte"
+    BankTransaction |o--o{ Payment : "devient"
+    Student |o--o{ ReferenceNameAlias : "est reconnu sous"
+    Payer |o--o{ ReferenceNameAlias : "est reconnu sous"
 
     Profession {
         string name
@@ -105,12 +110,32 @@ erDiagram
         date next_due_on "plus ancienne échéance non traitée"
         date ends_on "vide tant que la charge continue"
     }
+    BankStatement {
+        string file_name
+        date period_start
+        date period_end
+        int ignored_debit_count
+        int duplicate_count
+    }
+    BankTransaction {
+        date booked_on
+        decimal amount "montant exact de la banque"
+        string notification_text
+        string sender_text
+        string communication
+        bool is_non_professional
+        bool is_auto_matched
+    }
+    ReferenceNameAlias {
+        string name "nom supplémentaire pour l'import"
+    }
 ```
 
 Tout ce qui est sous `Profession` hérite de `ProfessionOwnedModel`, sauf `PaymentAllocation`,
 qui appartient à son paiement. Les clés étrangères sont en suppression protégée : on ne perd
-jamais de données par cascade. Deux exceptions voulues : supprimer un paiement supprime ses
-attributions (c'est ce qui libère les mois), et une pause n'existe pas sans son élève.
+jamais de données par cascade. Trois exceptions voulues : supprimer un paiement supprime ses
+attributions (c'est ce qui libère les mois), une pause n'existe pas sans son élève, et un nom
+de référence supplémentaire disparaît avec l'élève ou le payeur qui le porte.
 
 Les mois sont toujours représentés par le premier jour du mois (`date(2026, 9, 1)` pour
 septembre 2026). Les helpers de `core/utils/months.py` (`month_start`, `month_add`,
@@ -415,7 +440,86 @@ La page Comptabilité propose deux filtres par mois, qui ne se combinent jamais 
   écriture ne porte que la part attribuée à ce mois ; une recette ponctuelle ou une dépense
   n'y figure jamais. La vue ignore alors l'année fiscale.
 
-## À venir
+## Import bancaire et rapprochement
 
-L'import bancaire et le rapprochement sont décrits dans [SPECS.md](../SPECS.md) et seront
-documentés ici tranche par tranche.
+### Lecture du fichier
+
+Tout ce qui connaît le format de la banque vit dans `bank_imports/parsers/`. `statement_parse`
+reçoit les octets du fichier et renvoie un `ParsedStatement` (période, monnaie, transactions) fait
+de `ParsedTransaction` normalisées : date, montant toujours positif, sens (`is_credit`), texte de
+notification, et deux zones déjà découpées par le parser, l'expéditeur (`sender_text`) et la
+communication. Le reste de l'application ne voit jamais un nom de colonne. Une erreur de lecture
+lève `BankStatementParseError` avec le numéro de ligne ; le service la traduit en
+`ValidationError` et rien n'est enregistré.
+
+### Ce qui est enregistré
+
+`bank_statement_import` ne garde ni le fichier ni les débits. Un `BankStatement` note le nom du
+fichier, la période et deux compteurs : débits écartés et crédits déjà connus. Chaque crédit
+nouveau devient une `BankTransaction`, qui garde le **montant exact** de la banque.
+
+L'identité d'une transaction est le triplet date, montant exact, texte de notification. Les
+transactions identiques sont comptées (`_new_credits`) : un fichier qui en contient deux en ajoute
+une si une seule est déjà connue.
+
+### Reconnaissance
+
+`matching.py` ne contient que des fonctions pures sur du texte : sans accents, sans casse, sans
+ponctuation. `reference_name_matches` cherche chaque mot du nom (trois lettres au moins) dans le
+texte privé de ses espaces, ce qui rend l'ordre des mots indifférent et absorbe les coupures
+parasites de la banque. Il n'y a aucune tolérance aux fautes de frappe.
+
+Les noms comparés viennent de `reference_name_directory` (`students/selectors.py`) : pour chaque
+payeur, son nom de référence et ses noms supplémentaires (`ReferenceNameAlias`) ; pour chaque
+élève sans payeur, les siens. Un élève rattaché à un payeur n'est reconnu que par les noms du
+payeur. Les élèves terminés restent dans l'annuaire.
+
+`bank_transaction_analysis` relève quatre signes : cibles désignées par le nom (cherché dans
+l'expéditeur, puis seulement à défaut dans la communication), montant connu (multiple d'une
+mensualité, prix d'un cours à la carte, ou montant encore attendu), mot-clé de
+`Profession.payment_keywords`, motif de référence de facture. Un payeur reconnu désigne lui-même
+s'il a une formule famille, plus chacun de ses élèves ayant une formule individuelle ; plusieurs
+cibles possibles rendent la correspondance incertaine.
+
+### Les trois statuts
+
+Le statut d'une transaction (`BankTransactionStatus`) est **dérivé, jamais stocké** :
+
+- **non professionnelle** si `is_non_professional` est posé, ce que fait l'import quand il ne
+  relève aucun signe, ou l'utilisateur ;
+- **attribuée** si au moins un paiement la porte (`Payment.bank_transaction`) ;
+- **à vérifier** sinon.
+
+Supprimer un paiement, ou le détacher (`payment_match_unlink`), renvoie donc sa transaction dans
+« à vérifier » sans autre traitement.
+
+### Cas évident et paiement automatique
+
+L'import crée seul le paiement quand `TransactionAnalysis.is_evident` est vrai : une seule cible,
+une répartition proposée par `payment_allocation_propose` (le même selector que la saisie
+manuelle) sans aucun avertissement et sans reste, et aucun paiement saisi à la main qui ressemble
+au virement. La transaction est alors marquée `is_auto_matched`. Les crédits d'un fichier sont
+traités **du plus ancien au plus récent**, alors que le fichier les liste dans l'ordre inverse,
+pour que les mois se règlent dans l'ordre.
+
+Un paiement saisi à la main ressemble au virement s'il vise la même cible, porte le montant
+arrondi, est un virement bancaire non encore relié et date de trois jours au plus avant ou après.
+`payment_match_link` les relie sans rien créer et donne au paiement la date du relevé.
+
+### Vérification par l'utilisateur
+
+`payment_match_confirm` reçoit une ou plusieurs lignes (cible, montant) dont la somme doit égaler
+le montant arrondi de la transaction : c'est la scission d'un virement couvrant plusieurs élèves.
+Chaque paiement reprend la répartition proposée, correctible ensuite sur le formulaire de
+paiement. Le nom à retenir (`alias_name`) est rangé chez le payeur si l'élève en a un, et ignoré
+s'il est déjà connu. `bank_transaction_record_one_off` enregistre une recette ponctuelle reliée à
+la transaction.
+
+### Montants et verrouillage
+
+Le paiement créé porte `BankTransaction.rounded_amount` (`round_to_five_centimes`,
+`core/utils/money.py`) ; la transaction garde le montant exact, sans quoi un réimport ne la
+reconnaîtrait plus. Un paiement relié à une transaction (`Payment.is_from_bank`) garde la date et
+le montant du relevé : `payment_update` et `one_off_income_update` refusent de les changer, et
+les formulaires les affichent désactivés (`bank_facts_lock`). L'élève, le payeur et la
+répartition restent corrigeables.
